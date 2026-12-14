@@ -25,4 +25,4 @@ jobs:
         run: |
           zip -rq tinkerkit.zip tinkerkit -x '*.DS_Store'
           unzip -tq tinkerkit.zip
-          gh release create "$GITHUB_REF_NAME" tinkerkit.zip --verify-tag --title "TinkerKit ${GITHUB_REF_NAME#v}" --notes "GSAP Visual and Menu Builder for Bricks. Install tinkerkit.zip on staging. See the README for migration and setup."
+          gh release create "$GITHUB_REF_NAME" tinkerkit.zip --verify-tag --title "TinkerKit ${GITHUB_REF_NAME#v}" --notes "GSAP Visual, responsive Sliders and Menu Builder for Bricks. Install tinkerkit.zip on staging. See the README for migration and setup."

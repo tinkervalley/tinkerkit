@@ -1,0 +1,38 @@
+[data-tk-track] {
+  display:flex!important;
+  flex-flow:row nowrap!important;
+  justify-content:flex-start!important;
+  overflow-x:auto!important;
+  overscroll-behavior-x:contain;
+  scroll-snap-type:none!important;
+  scroll-padding-inline:var(--tk-start) var(--tk-end)!important;
+  touch-action:pan-x pan-y pinch-zoom;
+}
+[data-tk-track][data-tk-bleed] {
+  box-sizing:border-box!important;
+  width:var(--tk-width)!important;
+  max-width:none!important;
+  margin-left:var(--tk-ml)!important;
+  margin-right:var(--tk-mr)!important;
+  padding-left:var(--tk-pl)!important;
+  padding-right:var(--tk-pr)!important;
+}
+[data-tk-track] > [data-tk-slide] {
+  flex:0 0 auto!important;
+  scroll-snap-align:start!important;
+  scroll-snap-stop:always;
+}
+[data-tk-track][data-tk-fixed] > [data-tk-slide] {
+  box-sizing:border-box!important;
+  flex-basis:var(--tk-basis)!important;
+  min-width:0!important;
+  max-width:none!important;
+}
+[data-tk-track][data-tk-snap]:not([data-tk-drag]) {scroll-snap-type:x mandatory!important}
+[data-tk-track][data-tk-mouse] {cursor:grab}
+[data-tk-track][data-tk-drag] {cursor:grabbing;user-select:none;scroll-behavior:auto!important}
+[data-tk-track][data-tk-no-touch],[data-tk-track][data-tk-snap] {touch-action:pan-y pinch-zoom!important}
+[data-tk-track][data-tk-hide] {scrollbar-width:none}
+[data-tk-track][data-tk-hide]::-webkit-scrollbar {display:none}
+[data-tk-dot] {padding:0;border:none;width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.35;cursor:pointer;margin:5px}
+[data-tk-dot][aria-current=true] {opacity:1}

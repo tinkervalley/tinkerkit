@@ -117,7 +117,7 @@
       setTimeout(() => { if (highlights === current) clearHighlights(); },1800);
     } catch (e) { message(e.message); }
   }
-  function pick(index) {
+  function pick(index,onSelect) {
     disableLive();
     reset();
     const doc = canvas()?.contentDocument;
@@ -129,6 +129,7 @@
       const selector = cls ? '.' + CSS.escape(cls) : node.id ? '#' + CSS.escape(node.id) : '';
       picking();
       if (!selector) return message('Add a class or ID to this element first.');
+      if (onSelect) return onSelect(selector);
       if (step()) Object.assign(step().targets[index], {scope:'document',selector});
       else item.config.trigger.selector = selector;
       mark(); render(); inspect();
@@ -353,6 +354,7 @@ Back: data-menu-back="products"</pre>
     moving=null;mark();list();
   });
   let moduleName = 'home';
+  const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const menuBuilder = window.TinkerKitMenus({esc,button,canvas,defaults,create(drafts){
     if (drafts.some(d=>library.items.some(i=>i.config.trigger.selector===d.config.trigger.selector))) {
       throw Error('This menu already has a timeline. Edit it in GSAP Visual or remove it first.');
@@ -363,11 +365,13 @@ Back: data-menu-back="products"</pre>
     message(entries.length+' draft timelines added. Save to keep them.');
   }});
   function showModule(name) {
+    sliders.stop();
     disableLive();reset();item=null;selected=-1;moduleName=name;
     render();$('.fields').scrollTop=0;
   }
   function render() {
     if(moduleName!=='visual') {
+      const scroll=$('.fields')?.scrollTop||0;
       const home=moduleName==='home';
       app.innerHTML=`<aside><header><strong><b>◩</b> TinkerKit</strong>${button('close','×')}</header>
         <nav>${home?'<strong>Workspace</strong>':button('home','‹ Workspace')}${button('save',dirty?'Save •':'Save','accent')}</nav>
@@ -375,9 +379,11 @@ Back: data-menu-back="products"</pre>
           <h3>Tools</h3>
           <button class="module" data-act="visual"><b>◫</b><span>GSAP Visual<small>${library.items.length} timelines · Motion editor</small></span>›</button>
           <button class="module" data-act="menus"><b>☰</b><span>Menu Builder<small>Nested navigation &amp; flyouts</small></span>›</button>
+          <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.1.2</small></footer></aside>`;
+          `:moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.2.0</small></footer></aside>`;
+      $('.fields').scrollTop=scroll;
       return;
     }
     const scroll = $('.fields')?.scrollTop || 0;
@@ -519,6 +525,7 @@ Back: data-menu-back="products"</pre>
     link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   async function action(key) {
+    if(key.startsWith('slider-')) {reset();return sliders.action(key);}
     const steps=item?.config.steps;
     if (key.startsWith('pick:')) return pick(Number(key.split(':')[1]));
     if (key==='target' || key.startsWith('removeTarget:')) {
@@ -528,7 +535,7 @@ Back: data-menu-back="products"</pre>
       mark();render();return;
     }
     switch(key) {
-      case 'home':case 'visual':case 'menus':showModule(key);return;
+      case 'home':case 'visual':case 'menus':case 'sliders':showModule(key);return;
       case 'checkMenu':$('#menu-report').textContent=menuBuilder.check();return;
       case 'generate':menuBuilder.generate();return;
       case 'open':
@@ -539,11 +546,13 @@ Back: data-menu-back="products"</pre>
         try {
           library=await request(); library.items.forEach(normalize);
           library.folders ||= [];
+          library.sliders ||= [];
           alignPanel(); showModule('home'); setActive(true);
         }
         finally { busy=false; }
         return;
       case 'close':
+        sliders.stop();
         moving=null;clearDrop();
         disableLive();reset();app.hidden=true;setActive(false);return;
       case 'folder': {
@@ -551,6 +560,7 @@ Back: data-menu-back="products"</pre>
         $('.rows').prepend(holder);rename(holder,true);return;
       }
       case 'save': {
+        sliders.validate();
         if (library.items.some(i=>!i.title.trim())) throw Error('Name each timeline before saving.');
         reset(); busy=true; app.inert=true;
         try {
@@ -656,6 +666,7 @@ Back: data-menu-back="products"</pre>
   });
   app.addEventListener('input',e=>{
     const el=e.target;
+    if(el.dataset.slider)return sliders.input(el);
     if(el.id==='filter'){filter=el.value;list();return;}
     if(el.dataset.choice) {
       const input=el.nextElementSibling;

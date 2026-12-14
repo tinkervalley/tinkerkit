@@ -1,6 +1,6 @@
 # TinkerKit · Tinker Valley
 
-A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual and Menu Builder. First staging release: 0.1.0.
+A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Menu Builder and Sliders.
 
 ## Install on staging
 
@@ -15,6 +15,14 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual and
 The toolbar button hides and reopens the same screen during a Bricks session. Closing resets live playback but keeps unsaved changes. Save before leaving or reloading the page.
 
 In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a timeline onto a folder or back to Unfiled. Click a folder to collapse it. Right-click a timeline or folder to rename it; Enter or clicking away accepts the name, Escape cancels. Removing a folder keeps its timelines. Save persists the library and Export All includes folders.
+
+## Sliders
+
+1. Choose Sliders → + Slider. Type a unique container selector or pick the parent of your cards. All direct visible children are slides. Keep navigation outside that container. Set the gap and alignment in Bricks; stretch with automatic card heights for equal heights.
+2. Desktop (992px+) keeps the native layout by default. Tablet (768–991), landscape (478–767) and portrait (≤477) start at 2.5, 1.5 and 1.2 cards. Inherit copies the nearest larger viewport's behavior until overridden. Preview applies the chosen settings at the current canvas width; use Bricks responsive controls to change that width.
+3. Card counts include gaps: 1.2 shows one full card, one gap and 20% of the next inside the original content area. Choose existing widths instead for variable-size cards. Use gap rather than card margins. Contained clips at the container; left, right and both extend the scrollable area through those gutters, so more of the adjacent card can be visible. Use a full-width block within the gutter and avoid clipping on ancestors.
+4. Use snap for one-card swipes, free scroll for native momentum. For ID products, put data-slider-prev="products" and data-slider-next="products" on external buttons. Optional dots use an empty data-slider-dots="products" element. Use a distinct selector and ID per controlled slider. Arrow keys, Home and End work when the rail is focused.
+5. Check Publish on Save and Save. The slider profile is site-wide; the selector scopes where it runs. Disabled breakpoints restore the original Bricks layout. Style the active card via [data-slide-active], disabled controls via [aria-disabled="true"], and progress via --tk-slider-progress (0–1) on the track.
 
 ## Build a mobile menu
 

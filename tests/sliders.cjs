@@ -1,0 +1,67 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const base='tinkerkit/assets/';
+(async()=>{
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:400,height:700},hasTouch:true,reducedMotion:'reduce'});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const markup=`<style>body{margin:0}section{padding:0 24px}main{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;width:100%;align-items:stretch}article{min-height:110px}article:first-child{min-height:150px}</style>
+      <section><main class="cards">${'<article><a href="#bad">Card</a></article>'.repeat(4)}</main></section>
+      <button data-slider-prev="products">Prev</button><span data-slider-next="products">Next</span><div data-slider-dots="products"></div>`;
+    await page.setContent(markup);
+    const settings={id:'products',name:'Products',selector:'.cards',rules:{
+      desktop:{enabled:false},tablet:{enabled:true,count:2.5,edge:'contained',snap:false,mouse:true,touch:true},
+      landscape:{enabled:true,count:1.5,edge:'right',snap:true,mouse:true,touch:true},
+      portrait:{enabled:true,count:1.2,edge:'both',snap:true,mouse:true,touch:true,dots:true}
+    }};
+    await page.evaluate(config=>window.TVKitSliderConfig=[config],settings);
+    await page.addStyleTag({path:base+'sliders.css'});
+    await page.addScriptTag({path:base+'sliders.js'});
+    const metrics=()=>page.evaluate(()=>{
+      const el=document.querySelector('main'), box=el.getBoundingClientRect(),cards=[...el.children].map(c=>c.getBoundingClientRect());
+      return {left:box.left,right:box.right,x:cards[0].left,width:cards[0].width,heights:cards.map(c=>c.height),
+        peek:(innerWidth-24-cards[1].left)/cards[1].width,offset:el.scrollLeft,doc:document.documentElement.scrollWidth,
+        snap:getComputedStyle(el).scrollSnapType,display:getComputedStyle(el).display};
+    });
+    const near=(n,v)=>assert.ok(Math.abs(n-v)<0.1,n+' != '+v);
+    let m=await metrics();
+    near(m.x,24);near(m.peek,0.2);near(m.left,0);near(m.right,400);near(m.doc,400);
+    assert.deepEqual(m.heights,[150,150,150,150]);
+    assert.equal(await page.locator('[data-tk-dot]').count(),4);
+    await page.getByText('Next').click();
+    near((await metrics()).offset,296);
+    await page.getByText('Prev').click();
+    near((await metrics()).offset,0);
+    await page.mouse.move(240,50);await page.mouse.down();await page.mouse.move(50,50,{steps:10});await page.mouse.up();
+    await page.waitForTimeout(300);
+    near((await metrics()).offset,296);
+    await page.locator('main').press('Home');
+    near((await metrics()).offset,0);
+    const cdp=await page.context().newCDPSession(page);
+    const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:60}]:[]});
+    await touch('touchStart',370);
+    for(const x of [330,260,150,80,15])await touch('touchMove',x);
+    await touch('touchEnd');await page.waitForTimeout(800);
+    near((await metrics()).offset,296);
+    await page.evaluate(()=>document.querySelector('main').insertAdjacentHTML('beforeend','<article>New</article>'));
+    await page.waitForSelector('article:nth-child(5)[data-tk-slide]');
+    assert.equal(await page.locator('[data-tk-dot]').count(),5);
+    for(const w of [600,800,1200]) {
+      await page.setViewportSize({width:w,height:700});await page.waitForTimeout(120);
+      await page.evaluate(()=>document.querySelector('main').scrollLeft=0);
+      m=await metrics();near(m.doc,w);near(m.left,24);
+      if(w===600){near(m.peek,0.5);near(m.right,600);}
+      if(w===800){near(m.width,(800-48-32)/2.5);assert.equal(m.snap,'none');near(m.right,776);}
+      if(w===1200){assert.equal(m.display,'grid');assert.equal(await page.locator('[data-tk-slide]').count(),0);}
+    }
+    await page.setViewportSize({width:400,height:700});
+    await page.evaluate(s=>{s.rules.portrait.edge='left';window.TVKitSliders.apply([s]);},settings);
+    m=await metrics();near(m.left,0);near(m.right,376);
+    await page.evaluate(()=>window.TVKitSliders.reset());
+    assert.equal((await metrics()).display,'grid');
+    assert.deepEqual(errors,[]);
+    console.log('Responsive slider checks passed');
+  }finally{await browser.close();}
+})();

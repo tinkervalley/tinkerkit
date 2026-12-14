@@ -40,3 +40,14 @@ check_value( Menus::render_content('{bmh_id}/{bmh_depth}/{bmh_has_children}',nul
 array_pop( $bricks_loop_query );
 check_value( Menus::render_tag('{bmh_id}',null), 13 );
 echo "Nested menu checks passed.\n";
+function sanitize_text_field( $s ) { return strip_tags( $s ); }
+$slider = array('id'=>'products','name'=>'Products','selector'=>'.cards','published'=>true,
+	'rules'=>array('desktop'=>array('enabled'=>false,'count'=>4,'edge'=>'contained'),
+	'portrait'=>array('enabled'=>true,'count'=>1.2,'edge'=>'both','snap'=>true)));
+$result = TinkerValley\Kit\clean_sliders( array($slider) );
+check_value( $result[0]['rules']['portrait']['count'], 1.2 );
+check_value( isset($result[0]['rules']['tablet']), false );
+check_value( TinkerValley\Kit\clean_sliders( array($slider,$slider) ), false );
+$slider['rules']['desktop']['count'] = 0;
+check_value( TinkerValley\Kit\clean_sliders( array($slider) ), false );
+echo "Slider settings checks passed.\n";

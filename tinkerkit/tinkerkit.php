@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: TinkerKit
- * Description: GSAP Visual and a guided, nested WordPress menu builder in one Bricks workspace.
- * Version: 0.1.2
+ * Description: GSAP Visual, responsive sliders and nested menus in one Bricks workspace.
+ * Version: 0.2.0
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.1.2';
+const VERSION = '0.2.0';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -32,6 +32,30 @@ function allowed() {
 
 function library() {
 	return get_option( LIBRARY, array( 'revision' => 0, 'items' => array() ) );
+}
+
+function clean_sliders( $rows ) {
+	if ( ! is_array( $rows ) ) return false;
+	$result = array();
+	foreach ( $rows as $row ) {
+		$id = $row['id'] ?? '';
+		if ( ! is_string( $id ) || ! preg_match( '/^[a-zA-Z0-9_-]+$/D', $id ) || isset( $result[$id] ) ) return false;
+		if ( ! is_string( $row['selector'] ?? null ) || ! trim( $row['selector'] ) || ! is_string( $row['name'] ?? null ) ) return false;
+		$rules = array();
+		foreach ( array( 'desktop','tablet','landscape','portrait' ) as $key ) {
+			$r = $row['rules'][$key] ?? null;
+			if ( null === $r && 'desktop' !== $key ) continue;
+			if ( ! is_array( $r ) || ! in_array( $r['edge'] ?? '', array( 'contained','both','left','right' ), true ) ) return false;
+			$count = $r['count'] ?? 0;
+			if ( ! is_numeric( $count ) || $count < 1 || $count > 100 ) return false;
+			$rules[$key] = array( 'edge' => $r['edge'], 'count' => (float) $count );
+			foreach ( array( 'enabled','auto','snap','mouse','touch','bar','dots' ) as $flag ) {
+				$rules[$key][$flag] = ! empty( $r[$flag] );
+			}
+		}
+		$result[$id] = array( 'id' => $id, 'name' => sanitize_text_field( $row['name'] ), 'selector' => trim( $row['selector'] ), 'published' => ! empty( $row['published'] ), 'rules' => $rules );
+	}
+	return array_values( $result );
 }
 
 function workspace() {
@@ -68,6 +92,8 @@ function workspace() {
 		);
 	}
 	$result = array( 'revision' => $current['revision'] + 1, 'items' => $items, 'folders' => $folders );
+	$result['sliders'] = clean_sliders( $next['sliders'] ?? $current['sliders'] ?? array() );
+	if ( false === $result['sliders'] ) wp_send_json_error( 'Check slider IDs, selectors and card counts.', 400 );
 	if ( ! update_option( LIBRARY, $result, false ) ) wp_send_json_error( 'Library save failed.', 500 );
 	wp_send_json_success( $result );
 }
@@ -95,7 +121,8 @@ function assets() {
 		if ( ! allowed() ) return;
 		wp_enqueue_script( 'tvkit-clock', $url . 'vendor/gsap/gsap.min.js', array(), '3.15.0', true );
 		wp_enqueue_script( 'tvkit-menus', $url . 'assets/menus.js', array(), VERSION, true );
-		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus' ), VERSION, true );
+		wp_enqueue_script( 'tvkit-slider-editor', $url . 'assets/slider-editor.js', array(), VERSION, true );
+		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus', 'tvkit-slider-editor' ), VERSION, true );
 		$settings = array( 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( LIBRARY ), 'css' => $url . 'assets/editor.css?ver=' . VERSION );
 		$settings['menus'] = array();
 		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
@@ -111,6 +138,14 @@ function assets() {
 		return;
 	}
 	$preview = canvas() && allowed();
+	$sliders = $preview ? array() : array_values( array_filter( library()['sliders'] ?? array(), static function ( $slider ) {
+		return ! empty( $slider['published'] );
+	} ) );
+	if ( $preview || $sliders ) {
+		wp_enqueue_style( 'tvkit-sliders', $url . 'assets/sliders.css', array(), VERSION );
+		wp_enqueue_script( 'tvkit-sliders', $url . 'assets/sliders.js', array(), VERSION, true );
+		wp_add_inline_script( 'tvkit-sliders', 'window.TVKitSliderConfig=' . wp_json_encode( $sliders, $json ) . ';', 'before' );
+	}
 	$configs = $preview ? array() : live_configs();
 	if ( ! $preview && ! $configs ) return;
 	$handles = array();
