@@ -1,0 +1,33 @@
+{
+  "name": "Product cards — Expand on hover",
+  "enabled": true,
+  "respectReducedMotion": true,
+  "condition": "desktop",
+  "trigger": {
+    "type": "hover",
+    "selector": ".product-type-card",
+    "separate": true,
+    "reverseOnLeave": true,
+    "hoverFallback": "none"
+  },
+  "timeline": {"delay": 0, "repeat": 0},
+  "steps": [{
+    "name": "Expand hovered card",
+    "condition": "all",
+    "method": "flip",
+    "position": "0",
+    "targets": [{"scope": "trigger", "selector": "&"}],
+    "fromVars": {},
+    "toVars": {"gridColumn": "span 7", "duration": 0.6, "ease": "expo.out"},
+    "splitText": {"enabled": false}
+  }, {
+    "name": "Narrow siblings",
+    "condition": "all",
+    "method": "flip",
+    "position": "<",
+    "targets": [{"scope": "siblings", "selector": ".product-type-card"}],
+    "fromVars": {},
+    "toVars": {"grid-column": "span 3"},
+    "splitText": {"enabled": false}
+  }]
+}

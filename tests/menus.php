@@ -1,0 +1,42 @@
+<?php
+use TinkerValley\Kit\TV_BMH_Bricks_Integration as Menus;
+require __DIR__ . '/visual-updater.php';
+define( 'ARRAY_A', 'ARRAY_A' );
+function absint( $v ) { return abs( (int) $v ); }
+function wp_strip_all_tags( $s ) { return strip_tags( $s ); }
+function esc_url_raw( $s ) { return $s; }
+function sanitize_html_class( $s ) { return $s; }
+function esc_html__( $s, $domain ) { return $s; }
+function esc_html( $s ) { return $s; }
+function wp_get_nav_menu_object( $id ) { return (object) array( 'term_id' => 7, 'name' => 'Mobile', 'slug' => 'mobile' ); }
+function wp_get_nav_menus( $args ) { return array( wp_get_nav_menu_object( 7 ) ); }
+function wp_get_nav_menu_items( $id, $args ) {
+	$items = array();
+	foreach ( array( 12=>0, 13=>12, 14=>13, 15=>12, 16=>0 ) as $key=>$parent ) {
+		$items[] = (object) array( 'ID'=>$key, 'menu_item_parent'=>$parent, 'title'=>'Item '.$key );
+	}
+	return $items;
+}
+function query( $type ) { return Menus::run_query( array(), (object) array( 'object_type'=>$type ) ); }
+function check_value( $actual, $expected ) {
+	if ( $actual !== $expected ) throw new Exception( json_encode( array( $actual, $expected ) ) );
+}
+$options = Menus::register_query_types( array() );
+foreach ( array( 'tvkit_root_7','tvkit_branch_7_12','tv_bmh_hierarchies_7','tvkit_children','tvkit_siblings' ) as $type ) {
+	check_value( isset( $options['queryTypes'][$type] ), true );
+}
+check_value( array_column( query('tvkit_root_7'), 'id' ), array(12,16) );
+check_value( array_column( query('tvkit_branch_7_12'), 'id' ), array(13,15) );
+$levels = query('tv_bmh_hierarchies_7');
+check_value( array_column( $levels, 'key' ), array('root','submenu-12','submenu-13') );
+$bricks_loop_query = array( (object) array('is_looping'=>true,'loop_object'=>$levels[1]) );
+$rows = query('tv_bmh_current_hierarchy_items');
+check_value( array_column( $rows,'id' ), array(13,15) );
+$bricks_loop_query[] = (object) array('is_looping'=>true,'loop_object'=>$rows[0]);
+check_value( Menus::render_content('{bmh_hierarchy_key}/{bmh_id}/{bmh_has_children}',null), 'submenu-12/13/1' );
+check_value( array_column( query('tvkit_siblings'),'id' ), array(15) );
+$bricks_loop_query[] = (object) array('is_looping'=>true,'loop_object'=>query('tvkit_children')[0]);
+check_value( Menus::render_content('{bmh_id}/{bmh_depth}/{bmh_has_children}',null), '14/2/0' );
+array_pop( $bricks_loop_query );
+check_value( Menus::render_tag('{bmh_id}',null), 13 );
+echo "Nested menu checks passed.\n";

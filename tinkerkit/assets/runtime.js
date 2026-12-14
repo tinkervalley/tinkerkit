@@ -1,0 +1,561 @@
+(function (window, document) {
+  'use strict';
+
+  const gsap = window.gsap;
+  if (!gsap) return;
+
+  const ScrollTrigger = window.ScrollTrigger;
+  const SplitText = window.SplitText;
+  const Flip = window.Flip;
+  if (Flip) gsap.registerPlugin(Flip);
+  if (ScrollTrigger) gsap.registerPlugin(ScrollTrigger);
+  if (SplitText) gsap.registerPlugin(SplitText);
+
+  const registry = new Map();
+  const cleanups = [];
+  const mediaContexts = [];
+  let mutationObserver = null;
+  let scanTimer = null;
+  let rebuilding = false;
+  const configs = Array.isArray(window.TVGSAP_CONFIG) ? window.TVGSAP_CONFIG : [];
+  const editor = window.TVGSAP_VISUAL_PREVIEW && window.parent !== window;
+  let live = false, scanFrame;
+  const scopes = new Set(['document', 'trigger', 'eventTarget', 'children', 'directChildren', 'parent', 'closest', 'siblings']);
+
+  function safeQuery(root, selector, all = true) {
+    if (!root || !selector) return [];
+    try { return all ? Array.from(root.querySelectorAll(selector)) : [root.querySelector(selector)].filter(Boolean); }
+    catch (error) { console.warn('[TV GSAP] Invalid selector:', selector, error); return []; }
+  }
+
+  function unique(items) { return Array.from(new Set(items.filter(Boolean))); }
+
+  function contextValue(source, property, context) {
+    const element = source === 'eventTarget' ? (context.event?.target || context.trigger) : context.trigger;
+    if (!element) return '';
+    if (property.startsWith('attr:')) return element.getAttribute(property.slice(5)) || '';
+    return element.dataset?.[property] ?? element.getAttribute(property) ?? '';
+  }
+
+  function expandSelector(selector, context) {
+    if (typeof selector !== 'string') return selector;
+    let expanded = selector.replace(/\{(trigger|eventTarget)\.([^}]+)\}/g, (_, source, property) => CSS.escape(String(contextValue(source, property, context))));
+    expanded = expanded.replace(/(["'])((?:trigger|eventTarget))\.([A-Za-z][\w-]*)\1/g, (_, quote, source, property) => `${quote}${CSS.escape(String(contextValue(source, property, context)))}${quote}`);
+    return expanded;
+  }
+
+  // Split before expanding attributes so data values never become operators.
+  function targetPath(selector) {
+    const parts = [];
+    let start = 0, quote = '';
+    for (let i = 0; i < selector.length; i++) {
+      const char = selector[i];
+      if (char === '\\') { i++; continue; }
+      if (quote) {
+        if (char === quote) quote = '';
+      } else if (char === '"' || char === "'") {
+        quote = char;
+      } else if (char === '>' && selector[i + 1] === '>') {
+        parts.push(selector.slice(start, i).trim());
+        start = i + 2;
+        i++;
+      }
+    }
+    parts.push(selector.slice(start).trim());
+    return parts;
+  }
+
+  function resolveDefinition(definition, context) {
+    try { return resolvePath(definition, context); }
+    catch (error) {
+      if (error.name !== 'SyntaxError') throw error;
+      console.warn('[TV GSAP] Invalid target:', definition, error);
+      return [];
+    }
+  }
+
+  function resolvePath(definition, context) {
+    if (typeof definition === 'string') definition = {scope: 'document', selector: definition};
+    const scope = scopes.has(definition.scope) ? definition.scope : 'document';
+    if (definition.selector === '' && !['trigger','eventTarget'].includes(scope)) return [];
+    const path = targetPath(definition.selector || '*');
+    if (path.some(part => !part)) return [];
+    const selector = expandSelector(path.shift(), context);
+    const trigger = context.trigger;
+    let targets = [];
+
+    switch (scope) {
+      case 'trigger':
+        targets = !definition.selector || selector === '&' ? [trigger] : safeQuery(trigger, selector);
+        break;
+      case 'eventTarget': {
+        const target = context.event?.target || trigger;
+        targets = !definition.selector || selector === '&' ? [target] : (target.matches?.(selector) ? [target] : safeQuery(target, selector));
+        break;
+      }
+      case 'children': targets = safeQuery(trigger, selector); break;
+      case 'directChildren': targets = Array.from(trigger?.children || []).filter((item) => selector === '*' || item.matches(selector)); break;
+      case 'parent': {
+        const parent = trigger?.parentElement;
+        targets = parent && (selector === '*' || parent.matches(selector)) ? [parent] : [];
+        break;
+      }
+      case 'closest': targets = trigger?.closest ? [trigger.closest(selector)].filter(Boolean) : []; break;
+      case 'siblings': targets = Array.from(trigger?.parentElement?.children || []).filter((item) => item !== trigger && (selector === '*' || item.matches(selector))); break;
+      default: targets = safeQuery(document, selector, definition.all !== false); break;
+    }
+
+    for (const part of path) {
+      const inner = expandSelector(part, context);
+      targets = unique(targets.flatMap(root => safeQuery(root, inner)));
+    }
+    if (definition.exclude) {
+      const exclude = expandSelector(definition.exclude, context);
+      targets = targets.filter((item) => !item.matches(exclude));
+    }
+    return targets;
+  }
+
+  function resolveTargets(definitions, context) {
+    const list = Array.isArray(definitions) ? definitions : [definitions || {scope: 'trigger', selector: '&'}];
+    return unique(list.flatMap((definition) => resolveDefinition(definition, context)));
+  }
+
+  function splitTargets(targets, options, context) {
+    if (!options?.enabled || !SplitText) return targets;
+    const property = ['chars', 'words', 'lines'].includes(options.target) ? options.target : 'chars';
+    const types = new Set(String(options.type || 'words,chars').split(',').map((type) => type.trim()).filter(Boolean));
+    // Keep exported configurations resilient when Animate or Mask requests a
+    // collection omitted from Split type (for example target lines + words,chars).
+    types.add(property);
+    if (['chars', 'words', 'lines'].includes(options.mask)) types.add(options.mask);
+    const type = Array.from(types).join(',');
+    const instances = targets.map((target) => SplitText.create(target, {
+      type,
+      autoSplit: Boolean(options.autoSplit),
+      mask: options.mask || undefined,
+      aria: options.aria || 'auto'
+    }));
+    context.splits.push(...instances);
+    return instances.flatMap((instance) => instance[property] || []);
+  }
+
+  function normalizeVars(vars) {
+    const output = Object.assign({}, vars || {});
+    if (output.stagger && typeof output.stagger === 'string' && output.stagger.trim().startsWith('{')) {
+      try { output.stagger = JSON.parse(output.stagger); } catch (_) {}
+    }
+    return output;
+  }
+
+  function conditionMatches(condition, matches) {
+    return !condition || condition === 'all' || Boolean(matches?.[condition]);
+  }
+
+  // Adjacent Flip steps at "<" share one before/after measurement.
+  function groupSteps(steps, matches) {
+    const groups = [];
+    for (const step of steps) {
+      if (!conditionMatches(step.condition, matches)) continue;
+      const previous = groups[groups.length - 1];
+      if (step.method === 'flip' && previous?.[0].method === 'flip' &&
+          (step.position === '<' || (step.position != null && step.position !== '' &&
+           Number(step.position) === Number(previous[0].position)))) {
+        previous.push(step);
+      } else groups.push([step]);
+    }
+    return groups;
+  }
+
+  function cssChanges(vars) {
+    // Let the browser expand shorthands so reversing restores each longhand.
+    const style = document.createElement('div').style;
+    for (const [key, value] of Object.entries(vars)) {
+      if (['duration', 'delay', 'ease', 'easeReverse', 'stagger'].includes(key)) continue;
+      const property = key.startsWith('--') ? key : key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+      style.setProperty(property, String(value));
+    }
+    return Array.from(style, key => [key, style.getPropertyValue(key)]);
+  }
+
+  const flipOwners = new WeakMap();
+  function addFlip(timeline, group, context, position) {
+    if (!Flip) { console.warn('[TV GSAP] Flip is unavailable.'); return; }
+    const changes = new Map();
+    for (const step of group) {
+      const properties = cssChanges(step.toVars || {});
+      for (const target of resolveTargets(step.targets, context)) {
+        if (!target.style) continue;
+        if (!changes.has(target)) changes.set(target, []);
+        changes.get(target).push(...properties);
+      }
+    }
+    const targets = Array.from(changes.keys());
+    if (!targets.length) return;
+    context.animationTargets.push(...targets);
+    let animation, previous = 0;
+    const saved = [];
+    let dimensions = [];
+    const restoreDimensions = () => dimensions.forEach(([style, key, value, priority]) => style.setProperty(key, value, priority));
+    const release = () => {
+      if (!animation) return;
+      animation.progress(1).kill();
+      restoreDimensions();
+      animation = null;
+      saved.reverse().forEach(([style, key, value, priority]) => style.setProperty(key, value, priority));
+      saved.length = 0;
+      targets.forEach(target => {
+        if (flipOwners.get(target)?.release === release) flipOwners.delete(target);
+      });
+    };
+    context.flipCleanups.push(release);
+    const proxy = {get amount() { return 0; }, set amount(value) {
+      const reversing = value < previous;
+      previous = value;
+      if (value <= 0) return release();
+      if (!animation) {
+        if (reversing) return;
+        const state = Flip.getState(targets, {kill: false});
+        // Interrupt other triggers only after measuring the in-flight layout.
+        for (const target of targets) {
+          const owner = flipOwners.get(target);
+          if (owner && owner.context !== context) owner.release();
+        }
+        changes.forEach((properties, target) => {
+          const style = target.style;
+          for (const [key, next] of properties) {
+            saved.push([style, key, style.getPropertyValue(key), style.getPropertyPriority(key)]);
+            style.setProperty(key, next);
+          }
+          flipOwners.set(target, {context, release});
+        });
+        // Flip parses inline dimensions numerically. Measure CSS expressions
+        // in pixels, then restore the responsive declaration immediately.
+        dimensions = [];
+        targets.forEach(target => {
+          for (const key of ['width', 'height']) {
+            const value = target.style[key];
+            if (value && !value.endsWith('px')) {
+              dimensions.push([target.style, key, value, target.style.getPropertyPriority(key), getComputedStyle(target)[key]]);
+            }
+          }
+        });
+        dimensions.forEach(([style, key, , priority, px]) => style.setProperty(key, px, priority));
+        try {
+          animation = Flip.from(state, {paused: true, scale: true, duration: 1, ease: 'none'});
+        } finally {
+          restoreDimensions();
+        }
+      }
+      animation.progress(value);
+      if (value >= 1) restoreDimensions();
+    }};
+    const {duration = 0.6, delay = 0, ease = 'power2.out', easeReverse} = group[0].toVars || {};
+    timeline.to(proxy, {amount: 1, duration, delay, ease, easeReverse, lazy: false}, position);
+  }
+
+  function buildTimeline(config, trigger, event, matches) {
+    const context = {trigger, event, splits: [], animationTargets: [], flipCleanups: []};
+    const timelineOptions = Object.assign({}, config.timeline || {});
+    // Always construct non-scroll timelines while paused so all immediateRender
+    // states exist before playback begins. This prevents zero-delay load flicker.
+    timelineOptions.paused = config.trigger?.type !== 'scroll';
+
+    if (config.trigger?.type === 'scroll' && ScrollTrigger) {
+      timelineOptions.paused = false;
+      timelineOptions.scrollTrigger = Object.assign({}, config.scrollTrigger || {}, {
+        trigger: (config.scrollTrigger?.triggerSelector ? safeQuery(trigger || document, config.scrollTrigger.triggerSelector, false)[0] : trigger) || config.trigger.selector
+      });
+    }
+
+    const timeline = gsap.timeline(timelineOptions);
+    groupSteps(config.steps || [], matches).forEach(group => {
+      const step = group[0];
+      const position = step.position === '' || step.position == null ? '>' : step.position;
+      if (step.method === 'flip') return addFlip(timeline, group, context, position);
+      let targets = resolveTargets(step.targets, context);
+      context.animationTargets.push(...targets);
+      targets = splitTargets(targets, step.splitText, context);
+      if (!targets.length) return;
+      const fromVars = normalizeVars(step.fromVars);
+      const toVars = normalizeVars(step.toVars);
+      if (step.method === 'fromTo') timeline.fromTo(targets, fromVars, toVars, position);
+      else if (step.method === 'from') timeline.from(targets, toVars, position);
+      else if (step.method === 'set') timeline.set(targets, toVars, position);
+      else timeline.to(targets, toVars, position);
+    });
+    timeline.data = Object.assign({}, timeline.data, {tvGsap: true, configId: config.id, trigger, splits: context.splits, animationTargets: unique(context.animationTargets)});
+    timeline.data.releaseFlips = () => context.flipCleanups.slice().reverse().forEach(cleanup => cleanup());
+    if (config.trigger?.type === 'load') timeline.play();
+    return timeline;
+  }
+
+  function triggerElements(config) {
+    const selector = config.trigger?.selector;
+    return selector ? safeQuery(document, selector) : [document.documentElement];
+  }
+
+  function bindInteractive(config, trigger, timeline) {
+    const type = config.trigger.type;
+    const reverse = () => config.trigger.reverseOnLeave && timeline.reverse();
+    const play = (event) => { timeline.data.event = event; timeline.play(); };
+    const toggle = (event) => { timeline.data.event = event; timeline.reversed() || timeline.progress() === 0 ? timeline.play() : timeline.reverse(); };
+    const playThenFollowLink = (event) => {
+      if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target?.closest?.('a[href]') || trigger.closest?.('a[href]') || trigger.querySelector?.('a[href]');
+      if (!link || !link.href) { play(event); return; }
+      event.preventDefault();
+      timeline.data.event = event;
+      const destination = link.href;
+      const target = link.getAttribute('target') || '_self';
+      timeline.eventCallback('onComplete', () => {
+        timeline.eventCallback('onComplete', null);
+        if (target === '_self') window.location.assign(destination);
+        else window.open(destination, target);
+      });
+      timeline.restart();
+    };
+    const listeners = [];
+    const on = (eventName, handler, options) => { trigger.addEventListener(eventName, handler, options); listeners.push(() => trigger.removeEventListener(eventName, handler, options)); };
+    const onElement = (element, eventName, handler, options) => { element.addEventListener(eventName, handler, options); listeners.push(() => element.removeEventListener(eventName, handler, options)); };
+
+    const useHoverClickFallback = () => {
+      const fallback = config.trigger.hoverFallback || 'none';
+      if (fallback === 'mobileDown') return window.matchMedia('(max-width: 767px)').matches;
+      if (fallback === 'tabletDown') return window.matchMedia('(max-width: 991px)').matches;
+      if (fallback === 'touch') return window.matchMedia('(hover: none), (pointer: coarse)').matches;
+      return false;
+    };
+
+    const restart = (event) => { timeline.data.event = event; timeline.restart(); };
+    const clickHandler = config.trigger.continueLink ? playThenFollowLink : (config.trigger.clickToggleReverse ? toggle : (config.trigger.clickRestart ? restart : play));
+    if (type === 'hover') {
+      if (useHoverClickFallback()) on('click', clickHandler);
+      else { on('mouseenter', play); on('mouseleave', reverse); }
+    }
+    else if (type === 'click') { on('click', clickHandler); if (config.trigger.reverseOnLeave) on('mouseleave', reverse); }
+    else if (type === 'dblclick') on('dblclick', play);
+    else if (type === 'focus') { on('focusin', play); on('focusout', reverse); }
+    else if (type === 'custom') on(config.trigger.eventName || 'tv-gsap:play', play);
+
+    const clickCapable = type === 'click' || (type === 'hover' && useHoverClickFallback());
+    if (clickCapable && config.trigger.reverseSelector) {
+      const reverseSelector = expandSelector(config.trigger.reverseSelector, {trigger, event: null});
+      safeQuery(document, reverseSelector).forEach((element) => onElement(element, 'click', (event) => {
+        event.preventDefault();
+        timeline.reverse();
+      }));
+    }
+    if (clickCapable && config.trigger.clickOutsideReverse) {
+      onElement(document, 'click', (event) => {
+        // Ignore the activation click even when the trigger sits outside the animated panel.
+        if (trigger.contains(event.target)) return;
+        const animatedTargets = timeline.data?.animationTargets || [];
+        const clickedInsideAnimation = animatedTargets.some((target) => target === event.target || target.contains?.(event.target));
+        if (!clickedInsideAnimation) timeline.reverse();
+      });
+    }
+    cleanups.push(...listeners);
+    return listeners;
+  }
+
+  function register(config) {
+    if (config.respectReducedMotion !== false && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const media = gsap.matchMedia();
+    mediaContexts.push(media);
+    media.add({
+      desktop: '(min-width: 992px)', aboveMobile: '(min-width: 768px)', tablet: '(min-width: 768px) and (max-width: 991px)',
+      tabletDown: '(max-width: 991px)', mobileLandscape: '(min-width: 478px) and (max-width: 767px)',
+      mobileDown: '(max-width: 767px)', mobilePortrait: '(max-width: 477px)'
+    }, (mediaContext) => {
+      const matches = mediaContext.conditions;
+      if (!conditionMatches(config.condition, matches)) return;
+      const triggers = triggerElements(config);
+      if (!triggers.length) { console.warn(`[TV GSAP] No trigger found for “${config.name || config.id}”.`); return; }
+      const separate = Boolean(config.trigger?.separate);
+      const instances = [];
+      const localCleanups = [];
+
+      if (separate) {
+        triggers.forEach((trigger) => {
+          const timeline = buildTimeline(config, trigger, null, matches);
+          instances.push(timeline);
+          if (!['load', 'scroll', 'manual'].includes(config.trigger.type)) localCleanups.push(...bindInteractive(config, trigger, timeline));
+        });
+      } else {
+        const timeline = buildTimeline(config, triggers[0], null, matches);
+        instances.push(timeline);
+        if (!['load', 'scroll', 'manual'].includes(config.trigger.type)) triggers.forEach((trigger) => localCleanups.push(...bindInteractive(config, trigger, timeline)));
+      }
+
+      registry.set(String(config.id), instances);
+      if (config.name) registry.set(config.name, instances);
+      return () => {
+        instances.forEach(instance => instance.data.releaseFlips());
+        localCleanups.forEach((cleanup) => cleanup());
+        registry.delete(String(config.id));
+        if (config.name) registry.delete(config.name);
+      };
+    });
+  }
+
+  function init() {
+    // Reveal guarded roots and create GSAP's immediateRender states in the same task,
+    // before the browser has an opportunity to paint the unanimated state.
+    document.documentElement.classList.remove('tv-gsap-loading');
+    configs.filter((config) => config && config.enabled !== false).forEach(register);
+    startObserver();
+    document.dispatchEvent(new CustomEvent('tv-gsap:ready', {detail: {registry}}));
+  }
+
+  function nodeContainsTrigger(node) {
+    if (!(node instanceof Element)) return false;
+    return configs.some((config) => {
+      const selector = config.trigger?.selector;
+      if (!selector) return false;
+      try { return node.matches(selector) || Boolean(node.querySelector(selector)); }
+      catch (_) { return false; }
+    });
+  }
+
+  function startObserver() {
+    mutationObserver?.disconnect();
+    mutationObserver = new MutationObserver((records) => {
+      if (rebuilding || !records.some((record) => Array.from(record.addedNodes).some(nodeContainsTrigger))) return;
+      window.clearTimeout(scanTimer);
+      scanTimer = window.setTimeout(() => window.TVGSAP.scan(), 120);
+    });
+    mutationObserver.observe(document.body, {childList: true, subtree: true});
+  }
+
+  window.TVGSAP = {
+    get(nameOrId, index = 0) { return registry.get(String(nameOrId))?.[index] || null; },
+    getAll(nameOrId) { return registry.get(String(nameOrId)) || []; },
+    play(nameOrId) { this.getAll(nameOrId).forEach((timeline) => timeline.play()); },
+    reverse(nameOrId) { this.getAll(nameOrId).forEach((timeline) => timeline.reverse()); },
+    restart(nameOrId) { this.getAll(nameOrId).forEach((timeline) => timeline.restart()); },
+    refresh() { if (ScrollTrigger) ScrollTrigger.refresh(); },
+    scan() {
+      if (rebuilding) return;
+      rebuilding = true;
+      mutationObserver?.disconnect();
+      this.destroy();
+      scanFrame = window.requestAnimationFrame(() => {
+        scanFrame = null;
+        init();
+        if (ScrollTrigger) ScrollTrigger.refresh();
+        rebuilding = false;
+        document.dispatchEvent(new CustomEvent('tv-gsap:rescanned'));
+      });
+    },
+    destroy() {
+      if (scanFrame != null) {
+        window.cancelAnimationFrame(scanFrame);
+        scanFrame = null;
+        rebuilding = false;
+      }
+      mutationObserver?.disconnect();
+      mutationObserver = null;
+      window.clearTimeout(scanTimer);
+      mediaContexts.splice(0).reverse().forEach((media) => media.revert());
+      cleanups.splice(0).forEach((cleanup) => cleanup());
+      new Set(registry.values()).forEach((timelines) => timelines.forEach((timeline) => {
+        (timeline.data?.splits || []).forEach((split) => split.revert());
+        timeline.revert ? timeline.revert() : timeline.kill();
+      }));
+      registry.clear();
+    }
+  };
+
+  if (editor) {
+    let timelines = [];
+    const preventNavigation = event => {
+      if (event.target.closest?.('a[href]')) event.preventDefault();
+    };
+    const reset = () => {
+      if (live) {
+        live = false;
+        document.removeEventListener('click',preventNavigation,true);
+        window.TVGSAP.destroy();
+        configs.length = 0;
+      }
+      timelines.reverse().forEach((timeline) => {
+        timeline.revert();
+        timeline.data.releaseFlips();
+        timeline.data.splits.forEach((split) => split.revert());
+      });
+      timelines = [];
+    };
+    window.TVGSAPPreview = {
+      activate(entries) {
+        reset();
+        live = true;
+        document.addEventListener('click',preventNavigation,true);
+        try {
+          for (const entry of entries) {
+            const config = structuredClone(entry);
+            config.trigger.continueLink = false;
+            configs.push(config);
+          }
+          init();
+          window.TVGSAP.refresh();
+        } catch (error) {
+          reset();
+          throw error;
+        }
+      },
+      inspect(config, stepIndex, field) {
+        const triggers = triggerElements(config);
+        const contexts = config.trigger?.separate ? triggers : triggers.slice(0, 1);
+        if (field === 'trigger.selector') return triggers;
+        if (field === 'trigger.reverseSelector') {
+          return unique(contexts.flatMap((trigger) => safeQuery(document, expandSelector(config.trigger.reverseSelector, {trigger}))));
+        }
+        const step = config.steps?.[stepIndex];
+        return step ? unique(contexts.flatMap((trigger) => resolveTargets(step.targets, {trigger}))) : [];
+      },
+      seek(seconds) {
+        timelines.forEach(timeline => timeline.pause().totalTime(Math.max(0, seconds - timeline.delay()), false));
+      },
+      duration() {
+        return Math.max(0, ...timelines.map(t => t.delay() + (t.repeat() < 0 ? t.duration() : t.totalDuration())));
+      },
+      play(config) {
+        reset();
+        const triggers = triggerElements(config);
+        const matches = {
+          desktop: matchMedia('(min-width: 992px)').matches,
+          aboveMobile: matchMedia('(min-width: 768px)').matches,
+          tablet: matchMedia('(min-width: 768px) and (max-width: 991px)').matches,
+          tabletDown: matchMedia('(max-width: 991px)').matches,
+          mobileLandscape: matchMedia('(min-width: 478px) and (max-width: 767px)').matches,
+          mobileDown: matchMedia('(max-width: 767px)').matches,
+          mobilePortrait: matchMedia('(max-width: 477px)').matches
+        };
+        if (!conditionMatches(config.condition, matches)) return 'The timeline is outside its configured screen size.';
+        if (!triggers.length) return 'No trigger matches this page.';
+        const manual = {...config, trigger: {...config.trigger, type: 'manual'}};
+        // Expanding every flex item together hides the effect of a single hover.
+        const single = !config.trigger?.separate || config.trigger.type === 'hover';
+        const previewTriggers = single ? triggers.slice(0, 1) : triggers;
+        const seenTargets = new Set();
+        previewTriggers.forEach((trigger) => {
+          const flipTargets = (config.steps || []).filter(step => step.method === 'flip' && conditionMatches(step.condition, matches))
+            .flatMap(step => resolveTargets(step.targets, {trigger}));
+          if (flipTargets.some(target => seenTargets.has(target))) return;
+          flipTargets.forEach(target => seenTargets.add(target));
+          const timeline = buildTimeline(manual, trigger, null, matches);
+          timelines.push(timeline);
+          timeline.play();
+        });
+        return timelines.some((timeline) => timeline.getChildren().length) ? 'Playing unsaved timeline.' : 'No animations match this page and screen size.';
+      },
+      reverse() { timelines.forEach((timeline) => timeline.reverse()); },
+      reset
+    };
+    return;
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once: true});
+  else init();
+})(window, document);
