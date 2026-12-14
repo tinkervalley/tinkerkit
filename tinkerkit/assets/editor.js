@@ -265,9 +265,8 @@ Back: data-menu-back="products"</pre>
     return entry;
   }
   const collapsed = new Set();
-  let pendingClick, moving;
+  let moving;
   function list() {
-    clearTimeout(pendingClick);
     const query=filter.trim().toLowerCase();
     const groups=new Map([...library.folders,''].map(name=>[name,[]]));
     for (const entry of library.items) {
@@ -276,18 +275,17 @@ Back: data-menu-back="products"</pre>
         (groups.get(folder) || groups.get('')).push(entry);
       }
     }
-    const row=i=>`<button class="row" draggable="true" data-id="${esc(i.id)}" title="Drag to move · Double-click to rename"><i class="${i.status==='publish' && i.config.enabled?'live':''}"></i><span>${esc(i.title || 'Untitled')}<small>${esc(i.config.trigger?.type || 'load')} · ${i.config.steps.length} animations · ${esc(i.status)}</small></span>›</button>`;
+    const row=i=>`<button class="row" draggable="true" data-id="${esc(i.id)}" title="Drag to move · Right-click to rename"><i class="${i.status==='publish' && i.config.enabled?'live':''}"></i><span>${esc(i.title || 'Untitled')}<small>${esc(i.config.trigger?.type || 'load')} · ${i.config.steps.length} animations · ${esc(i.status)}</small></span>›</button>`;
     $('.rows').innerHTML=Array.from(groups,([name,items])=>{
       if(!name && !library.folders.length)return items.map(row).join('')||'<p>No matching timelines.</p>';
       const open=!collapsed.has(name)||!!query;
       return `<section class="folder" data-folder="${esc(name)}">
-        <div class="folder-head"><button data-toggle aria-expanded="${open}" title="${name?'Double-click to rename':'Drop here to remove from a folder'}">${open?'▾':'▸'} ${esc(name||'Unfiled')}</button>
+        <div class="folder-head"><button data-toggle aria-expanded="${open}" title="${name?'Right-click to rename':'Drop here to remove from a folder'}">${open?'▾':'▸'} ${esc(name||'Unfiled')}</button>
         <span>${items.length}</span>${name?'<button data-delete-folder aria-label="Remove folder" title="Remove folder, keep timelines">×</button>':''}</div>
         ${open?items.map(row).join(''):''}</section>`;
     }).join('');
   }
   function rename(el,creating=false) {
-    clearTimeout(pendingClick);
     const entry=library.items.find(i=>i.id===el.dataset.id);
     const folder=el.closest('[data-folder]')?.dataset.folder;
     if(!entry&&!folder&&!creating)return;
@@ -323,14 +321,16 @@ Back: data-menu-back="products"</pre>
     };
     el.replaceWith(input);input.focus();input.select();
   }
-  app.addEventListener('dblclick',event=>{
+  app.addEventListener('contextmenu',event=>{
     const el=event.target.closest('.row,[data-toggle]');
-    if(el)rename(el);
+    if(!el || busy || (!el.dataset.id && !el.closest('[data-folder]')?.dataset.folder))return;
+    event.preventDefault();
+    event.stopPropagation();
+    rename(el);
   });
   app.addEventListener('dragstart',event=>{
     const row=event.target.closest('.row');
     if(!row)return;
-    clearTimeout(pendingClick);
     moving=library.items.find(i=>i.id===row.dataset.id);
     event.dataTransfer.setData('text/plain',moving.id);
     event.dataTransfer.effectAllowed='move';
@@ -377,7 +377,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="menus"><b>☰</b><span>Menu Builder<small>Nested navigation &amp; flyouts</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.1.1</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.1.2</small></footer></aside>`;
       return;
     }
     const scroll = $('.fields')?.scrollTop || 0;
@@ -544,7 +544,7 @@ Back: data-menu-back="products"</pre>
         finally { busy=false; }
         return;
       case 'close':
-        clearTimeout(pendingClick);moving=null;clearDrop();
+        moving=null;clearDrop();
         disableLive();reset();app.hidden=true;setActive(false);return;
       case 'folder': {
         const holder=document.createElement('div');
@@ -605,7 +605,6 @@ Back: data-menu-back="products"</pre>
       navigator.clipboard.writeText(el.dataset.copy).then(()=>message('Copied: '+el.dataset.copy),()=>message('Copy blocked. Select the value manually.'));
       return;
     }
-    clearTimeout(pendingClick);
     if(el.hasAttribute('data-delete-folder')) {
       const name=el.closest('[data-folder]').dataset.folder;
       if(!confirm('Remove '+name+'? Its timelines will move to Unfiled.'))return;
@@ -613,16 +612,11 @@ Back: data-menu-back="products"</pre>
       for(const i of library.items)if(i.folder===name)i.folder='';
       collapsed.delete(name);mark();list();return;
     }
-    if(el.dataset.id || el.hasAttribute('data-toggle')) {
-      const open=()=>{
-        if(el.dataset.id)return changeView(library.items.find(i=>i.id===el.dataset.id));
-        const name=el.closest('[data-folder]').dataset.folder;
-        if(collapsed.has(name))collapsed.delete(name);else collapsed.add(name);
-        list();
-      };
-      if(!e.detail)return open();
-      if(e.detail===1)pendingClick=setTimeout(open,310);
-      return;
+    if(el.dataset.id)return changeView(library.items.find(i=>i.id===el.dataset.id));
+    if(el.hasAttribute('data-toggle')) {
+      const name=el.closest('[data-folder]').dataset.folder;
+      if(collapsed.has(name))collapsed.delete(name);else collapsed.add(name);
+      return list();
     }
     if(el.dataset.index!==undefined)return changeView(item,Number(el.dataset.index));
     action(el.dataset.act).catch(error=>{ if($('output'))message(error.message);else alert('TinkerKit: '+error.message); });
