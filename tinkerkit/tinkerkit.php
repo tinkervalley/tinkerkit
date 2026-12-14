@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual and a guided, nested WordPress menu builder in one Bricks workspace.
- * Version: 0.1.0
+ * Version: 0.1.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -43,6 +43,14 @@ function workspace() {
 	if ( ! is_array( $next['items'] ?? null ) ) wp_send_json_error( 'Invalid library.', 400 );
 	if ( $current['revision'] !== ( $next['revision'] ?? null ) ) wp_send_json_error( 'Library changed in another editor. Export your changes before reloading.', 409 );
 	$items = array();
+	$folders = array();
+	foreach ( (array) ( $next['folders'] ?? array() ) as $name ) {
+		$clean = is_string( $name ) ? sanitize_text_field( $name ) : '';
+		if ( '' === $clean || $clean !== $name || in_array( $clean, $folders, true ) ) {
+			wp_send_json_error( 'Use unique, plain-text folder names.', 400 );
+		}
+		$folders[] = $clean;
+	}
 	foreach ( $next['items'] as $item ) {
 		$c = $item['config'] ?? null;
 		if ( ! is_array( $c['steps'] ?? null ) || ! is_array( $c['trigger'] ?? null ) || ! is_string( $item['title'] ?? null ) || ! is_string( $item['id'] ?? null ) ) {
@@ -54,11 +62,12 @@ function workspace() {
 		$items[] = array(
 			'id' => sanitize_key( $item['id'] ), 'title' => sanitize_text_field( $item['title'] ),
 			'status' => 'publish' === ( $item['status'] ?? '' ) ? 'publish' : 'draft',
+			'folder' => in_array( $item['folder'] ?? '', $folders, true ) ? $item['folder'] : '',
 			'folders' => array_map( 'sanitize_text_field', (array) ( $item['folders'] ?? array() ) ),
 			'config' => $c,
 		);
 	}
-	$result = array( 'revision' => $current['revision'] + 1, 'items' => $items );
+	$result = array( 'revision' => $current['revision'] + 1, 'items' => $items, 'folders' => $folders );
 	if ( ! update_option( LIBRARY, $result, false ) ) wp_send_json_error( 'Library save failed.', 500 );
 	wp_send_json_success( $result );
 }

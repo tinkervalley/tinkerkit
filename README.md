@@ -10,6 +10,12 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual and
 4. Choose GSAP Visual → Import JSON. Single timelines and Export All bundles import as drafts into a separate site-wide library. Set individual timelines to publish, then Save. Saving the library is separate from Bricks Save. Only import trusted files.
 5. Use the Live switch to test published timelines and the current enabled draft. Manual playback, scrubbing and closing the editor disable Live. WordPress Plugins → Check for updates enables a fresh check; native automatic updates are optional.
 
+## Workspace and folders
+
+The toolbar button hides and reopens the same screen during a Bricks session. Closing resets live playback but keeps unsaved changes. Save before leaving or reloading the page.
+
+In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a timeline onto a folder or back to Unfiled. Click a folder to collapse it. Double-click a timeline or folder to rename it; Enter or clicking away accepts the name, Escape cancels. Removing a folder keeps its timelines. Save persists the library and Export All includes folders.
+
 ## Build a mobile menu
 
 Keep the menu data in Appearance → Menus. Open Menu Builder, choose a WordPress menu and transition, and copy the values shown in the setup guide into Bricks. TinkerKit does not write Bricks element settings. Design the panels and set responsive visibility yourself.
