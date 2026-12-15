@@ -16,6 +16,7 @@
     function bindings(){
       const id=map.id||suggest(map);
       return ['prev','next','play','pause','toggle','overview'].map(k=>'data-hotspot-'+k+'="'+id+'"').join('\n')+
+        '\n\n<div data-hotspot-active="'+id+'"\n     data-hotspot-active-pin="1">Point 1</div>'+
         '\n\n<h3 id="'+id+'-title"></h3>\n<span id="'+id+'-caption"></span>';
     }
     let map,bp='desktop',selected=-1,live=false;
@@ -79,7 +80,8 @@
           num('thickness','Height (px)',r.thickness??2,1,12)+'</div>':''):'')+'</fieldset>'+
         '<h3>Custom controls &amp; text</h3>'+field('id','Map ID',map.id||suggest(map))+
         '<div class="guide"><p>Play fades out with the overview text. Previous and Next enter with the first caption. Playback ends at overview and restores Play. Without Play, arrows stay visible. Use toggle for a persistent play/pause button with aria-pressed="true" while playing. Include a pause control for autoplay.</p>'+
-        '<pre data-bindings>'+esc(bindings())+'</pre><p>Inside the container, assign these IDs to your heading and caption. Use the ID without # in Bricks. Each replaces its matching built-in text. Keep placeholders for the overview or leave them empty.</p></div>'+
+        '<pre data-bindings>'+esc(bindings())+'</pre><p>For a clickable pin selector, put both data-hotspot-active attributes on the same element inside the map. Pin numbers start at 1 in the current viewport’s tour order. Style the selected element with .active or [aria-pressed="true"]. Overview clears the selection.</p>'+
+        '<p>Inside the container, assign these IDs to your heading and caption. Use the ID without # in Bricks. Each replaces its matching built-in text. Keep placeholders for the overview or leave them empty.</p></div>'+
         '<details class="guide"><summary>Background &amp; viewport guide</summary><p>Set one non-repeating background image in Bricks. Cover works best. Keep the attachment set to scroll. Place pins on the full image, even outside the current crop.</p><p>Change images in Bricks at each breakpoint. Turn off inheritance here to copy and adjust pins for that viewport. Preview uses the selected settings on the current canvas.</p></details>'+
         button('pin-delete','Delete map','danger');
     }

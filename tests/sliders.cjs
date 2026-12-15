@@ -52,6 +52,21 @@ const base='tinkerkit/assets/';
     const track=page.locator('main');
     const previous=page.getByText('Prev');
     assert.equal(await previous.getAttribute('aria-disabled'),'true');
+    await page.addStyleTag({content:`
+      .bricks-lazy-hidden{background-image:none!important;opacity:0}
+      @media(min-width:350px){#brxe-card{background-image:linear-gradient(red,blue)}}
+      #brxe-card #brxe-text{display:grid;color:rgb(12,34,56)}
+      #brxe-card::before{content:"";position:absolute;opacity:0.45}
+    `});
+    await track.evaluate(el=>{
+      const card=el.firstElementChild;
+      card.id='brxe-card';card.firstElementChild.id='brxe-text';
+      card.classList.add('bricks-lazy-hidden');
+      const img=document.createElement('img');
+      img.loading='lazy';
+      img.dataset.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      card.append(img);
+    });
     const atCard=async index=>{
       await page.waitForFunction(i=>Math.abs(document.querySelector('main').scrollLeft-(4+i)*296)<1,index,{timeout:2500});
     };
@@ -62,6 +77,18 @@ const base='tinkerkit/assets/';
         TVKitSliders.apply([s]);
       },{s:settings,snap});
       await atCard(0);
+      assert.equal(await page.locator('#brxe-card').count(),1);
+      assert.equal(await page.locator('#brxe-text').count(),1);
+      const firstCopies=track.locator('[data-tk-copy][data-card="0"]');
+      assert.equal(await firstCopies.count(),2);
+      for(const copy of await firstCopies.all()){
+        assert.equal(await copy.evaluate(async node=>{
+          const img=node.querySelector('img');
+          await img.decode();
+          return img.loading==='eager'&&img.naturalWidth===1&&getComputedStyle(node).opacity==='1'&&
+            getComputedStyle(node,'::before').opacity==='0.45'&&getComputedStyle(node).backgroundImage!=='none'&&getComputedStyle(node.firstElementChild).display==='grid';
+        }),true);
+      }
       assert.equal(await previous.getAttribute('aria-disabled'),'false');
       assert.equal(await page.locator('[data-tk-dot]').count(),4);
       await previous.click();
@@ -103,6 +130,7 @@ const base='tinkerkit/assets/';
     }
     await page.evaluate(s=>TVKitSliders.apply([s]),settings);
     assert.equal(await track.locator('article').count(),4);
+    assert.equal(await page.locator('[data-tk-slider-styles]').count(),0);
     if(safari){
       await page.getByText('Next').click();
       await page.waitForFunction(()=>Math.abs(document.querySelector('main').scrollLeft-296)<1);

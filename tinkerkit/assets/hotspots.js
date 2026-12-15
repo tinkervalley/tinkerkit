@@ -195,6 +195,24 @@
       }else pulse?.pause();
     }
     on(reduced,'change',syncPulse);
+    const pinControls=[];
+    for(const node of el.querySelectorAll('[data-hotspot-active="'+CSS.escape(id)+'"][data-hotspot-active-pin]')){
+      const number=node.dataset.hotspotActivePin;
+      if(!/^[1-9]\d*$/.test(number)||Number(number)>points.length)continue;
+      const target=Number(number)-1;
+      const originalActive=node.classList.contains('active');
+      const pressed=node.getAttribute('aria-pressed');
+      pinControls.push({node,target});
+      bind(node,node.textContent.trim()||points[target].title||'Point '+number,()=>{
+        if(target!==index)manual(target);
+        else playback(false);
+      });
+      cleanups.push(()=>{
+        node.classList.toggle('active',originalActive);
+        if(pressed===null)node.removeAttribute('aria-pressed');
+        else node.setAttribute('aria-pressed',pressed);
+      });
+    }
     function playback(value){
       if(value===playing)return;
       entered=true;playing=value;syncPlay();
@@ -282,6 +300,10 @@
       if(i<0)showArrows(false,moving);
       else showPlay(false,moving);
       index=i;
+      for(const {node,target} of pinControls){
+        node.classList.toggle('active',target===i);
+        node.setAttribute('aria-pressed',String(target===i));
+      }
       pins.forEach((node,k)=>{
         node.setAttribute('aria-pressed',String(i===k));
         for(const [key,value] of activeVars){

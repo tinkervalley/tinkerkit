@@ -25,7 +25,7 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 5. For ID products, put data-slider-prev="products" and data-slider-next="products" on external buttons. Optional dots use an empty data-slider-dots="products" element. Use a distinct selector and ID per controlled slider. Arrow keys, Home and End work when the rail is focused.
 6. Check Publish on Save and Save. The slider profile is site-wide; the selector scopes where it runs. Disabled breakpoints restore the original Bricks layout. Style the active card via [data-slide-active], disabled controls via [aria-disabled="true"], and progress via --tk-slider-progress (0–1) on the track.
 
-**Seamless loop** is off by default for each viewport. When cards overflow, the first card follows the last and vice versa. Use a fractional count such as 1.2 to preview the next card. Temporary visual copies at both ends are excluded from pagination and keyboard focus. Use shared classes for card styling, not unique IDs. Home, End and dots target the original cards.
+**Seamless loop** is off by default for each viewport. When cards overflow, the first card follows the last and vice versa. Use a fractional count such as 1.2 to preview the next card. Temporary copies at both ends are excluded from pagination and keyboard focus. TinkerKit prepares nearby images ahead of scrolling and mirrors ID styles from readable stylesheets without duplicating IDs. Prefer shared classes for styles served from another domain. Home, End and dots target the original cards.
 
 ## Image Hotspots
 
@@ -40,6 +40,8 @@ Use **Hotspot appearance** per breakpoint for the two circle colors and diameter
 Enable **Customize active hotspot** under Hotspot appearance to override inner and outer colors, diameters and outer opacity for the selected point. Unset fields follow the normal style. Returning to overview clears the active style.
 
 ### Custom controls and text
+
+Inside the hotspot container, add both `data-hotspot-active="system"` and `data-hotspot-active-pin="1"` to a div or button. Replace `system` with your map ID and use the pin’s position in the current viewport’s tour, starting at 1. Click, tap, Enter or Space selects that pin and pauses playback. All matching controls receive `.active` and `aria-pressed="true"` while selected, including during autoplay. Overview clears the selection. Style with `[data-hotspot-active="system"].active`.
 
 Swipes and previous/next controls include overview in both directions: previous from the first pin or next from the last pin returns to the original image, text and play button. From overview, previous opens the last pin and next opens the first. Playback stops at overview after the last caption. Pins sit above the background but behind container content.
 

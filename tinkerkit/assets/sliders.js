@@ -4,6 +4,47 @@
   const order = ['desktop','tablet','landscape','portrait'];
   const pixels = value => parseFloat(value) || 0;
   const active = new Map();
+  // Bricks generates ID selectors even for nested grid, typography and overlay
+  // styles. Mirror those rules without giving the copies duplicate DOM IDs.
+  function copyStyles(copies){
+    const ids=new Set();
+    for(const copy of copies){
+      for(const node of [copy,...copy.querySelectorAll('[data-tk-source-id]')]){
+        if(node.dataset.tkSourceId)ids.add(node.dataset.tkSourceId);
+      }
+    }
+    if(!ids.size)return;
+    function collect(rules){
+      let css='';
+      for(const rule of rules){
+        if(rule.selectorText){
+          // Only copy matching selector groups. Keep pseudo-elements outside
+          // :is() and preserve the ID's specificity without matching the original.
+          if(!rule.selectorText.includes('#'))continue;
+          for(const part of rule.selectorText.split(/,(?![^()]*\))/)){
+            const selector=part.replace(/#([\w-]+)/g,(token,id)=>
+              ids.has(id)?':is('+token+',[data-tk-source-id="'+id+'"]):where([data-tk-source-id="'+id+'"])':token);
+            if(selector!==part)css+=selector+'{'+rule.style.cssText+'}';
+          }
+        }else if(rule.cssRules && /^@(media|supports|layer|container)\b/.test(rule.cssText)){
+          const inner=collect(rule.cssRules);
+          if(inner)css+=rule.cssText.split('{')[0]+'{'+inner+'}';
+        }
+      }
+      return css;
+    }
+    const style=document.createElement('style');
+    style.dataset.tkSliderStyles='';
+    for(const sheet of document.styleSheets){
+      if(sheet.disabled||sheet.ownerNode?.hasAttribute('data-tk-slider-styles'))continue;
+      let rules;
+      try {rules=sheet.cssRules;} catch {continue;}
+      const css=collect(rules);
+      if(css)style.append(sheet.media.mediaText?'@media '+sheet.media.mediaText+'{'+css+'}':css);
+    }
+    document.head.append(style);
+    return style;
+  }
   let configs = [], frame, observer;
   const points = (element, cards, rtl, start) => {
     const box = element.getBoundingClientRect();
@@ -95,12 +136,14 @@
       const copy=card.cloneNode(true);
       copy.dataset.tkCopy='';
       copy.setAttribute('aria-hidden','true');
-      copy.removeAttribute('id');
-      copy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
       // A preview can be clicked, but must not create extra tab stops or form fields.
       const originals=[card,...card.querySelectorAll('*')];
       const mirrors=[copy,...copy.querySelectorAll('*')];
       mirrors.forEach(node=>{
+        if(node.id){
+          node.dataset.tkSourceId=node.id;
+          node.removeAttribute('id');
+        }
         if(node.matches('a,button,input,select,textarea,[tabindex],[contenteditable]'))node.setAttribute('tabindex','-1');
         if(node.matches('input,select,textarea,button'))node.removeAttribute('name');
         if(node.matches('script'))node.remove();
@@ -163,6 +206,33 @@
     function measure() {
       if(looping){
         const before=cards.map(duplicate),after=cards.map(duplicate);
+        const styles=copyStyles(copies);
+        if(styles)saved.push(()=>styles.remove());
+        function prepare(card){
+          card.classList.remove('bricks-lazy-hidden');
+          card.querySelectorAll('.bricks-lazy-hidden').forEach(node=>node.classList.remove('bricks-lazy-hidden'));
+          for(const image of [card,...card.querySelectorAll('source,img')]){
+            if(!image.matches('source,img'))continue;
+            if(image.matches('img'))image.loading='eager';
+            for(const key of ['sizes','srcset','src']){
+              if(image.dataset[key]&&image.getAttribute(key)!==image.dataset[key])image.setAttribute(key,image.dataset[key]);
+            }
+          }
+        }
+        // Warm both seams immediately. Prepare other cards one viewport ahead
+        // without forcing every offscreen image on long rails to download.
+        const ahead=new IntersectionObserver(entries=>{
+          for(const entry of entries)if(entry.isIntersecting){
+            prepare(entry.target);
+            ahead.unobserve(entry.target);
+          }
+        },{root:el,rootMargin:'0px '+el.clientWidth+'px'});
+        saved.push(()=>ahead.disconnect());
+        const buffer=Math.ceil(rule.auto?1:rule.count)+1;
+        for(const group of [before,cards,after])group.forEach((card,i)=>{
+          if(i<buffer||i>=cards.length-buffer)prepare(card);
+          else ahead.observe(card);
+        });
         el.prepend(...before);el.append(...after);
         const rail=el.getBoundingClientRect();
         stops=[...before,...cards,...after].map(card=>{
