@@ -355,6 +355,7 @@ Back: data-menu-back="products"</pre>
   });
   let moduleName = 'home';
   const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
+  const hotspots=window.TVKitHotspotEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const menuBuilder = window.TinkerKitMenus({esc,button,canvas,defaults,create(drafts){
     if (drafts.some(d=>library.items.some(i=>i.config.trigger.selector===d.config.trigger.selector))) {
       throw Error('This menu already has a timeline. Edit it in GSAP Visual or remove it first.');
@@ -365,6 +366,7 @@ Back: data-menu-back="products"</pre>
     message(entries.length+' draft timelines added. Save to keep them.');
   }});
   function showModule(name) {
+    hotspots.stop();
     sliders.stop();
     disableLive();reset();item=null;selected=-1;moduleName=name;
     render();$('.fields').scrollTop=0;
@@ -380,9 +382,10 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="visual"><b>◫</b><span>GSAP Visual<small>${library.items.length} timelines · Motion editor</small></span>›</button>
           <button class="module" data-act="menus"><b>☰</b><span>Menu Builder<small>Nested navigation &amp; flyouts</small></span>›</button>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
+          <button class="module" data-act="hotspots"><b>◎</b><span>Image Hotspots<small>Interactive pins &amp; guided tours</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.2.4</small></footer></aside>`;
+          `:moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.3.0-beta.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -525,6 +528,7 @@ Back: data-menu-back="products"</pre>
     link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   async function action(key) {
+    if(key.startsWith('pin-')) {reset();return hotspots.action(key);}
     if(key.startsWith('slider-')) {reset();return sliders.action(key);}
     const steps=item?.config.steps;
     if (key.startsWith('pick:')) return pick(Number(key.split(':')[1]));
@@ -535,7 +539,7 @@ Back: data-menu-back="products"</pre>
       mark();render();return;
     }
     switch(key) {
-      case 'home':case 'visual':case 'menus':case 'sliders':showModule(key);return;
+      case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':showModule(key);return;
       case 'checkMenu':$('#menu-report').textContent=menuBuilder.check();return;
       case 'generate':menuBuilder.generate();return;
       case 'open':
@@ -547,11 +551,13 @@ Back: data-menu-back="products"</pre>
           library=await request(); library.items.forEach(normalize);
           library.folders ||= [];
           library.sliders ||= [];
+          library.hotspots ||= [];
           alignPanel(); showModule('home'); setActive(true);
         }
         finally { busy=false; }
         return;
       case 'close':
+        hotspots.stop();
         sliders.stop();
         moving=null;clearDrop();
         disableLive();reset();app.hidden=true;setActive(false);return;
@@ -561,6 +567,7 @@ Back: data-menu-back="products"</pre>
       }
       case 'save': {
         sliders.validate();
+        hotspots.validate();
         if (library.items.some(i=>!i.title.trim())) throw Error('Name each timeline before saving.');
         reset(); busy=true; app.inert=true;
         try {
@@ -667,6 +674,7 @@ Back: data-menu-back="products"</pre>
   app.addEventListener('input',e=>{
     const el=e.target;
     if(el.dataset.slider)return sliders.input(el);
+    if(el.dataset.pin)return hotspots.input(el);
     if(el.id==='filter'){filter=el.value;list();return;}
     if(el.dataset.choice) {
       const input=el.nextElementSibling;

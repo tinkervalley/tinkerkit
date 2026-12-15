@@ -1,0 +1,170 @@
+(() => {
+  'use strict';
+  window.TVKitHotspotEditor=({app,esc,button,canvas,mark,render,library,message,pick})=>{
+    const labels={desktop:'Desktop · 992+',tablet:'Tablet · 768–991',landscape:'Landscape · 478–767',portrait:'Portrait · ≤477'};
+    const keys=Object.keys(labels);
+    const maps=()=>library().hotspots;
+    let map,bp='desktop',selected=-1,live=false;
+    const rule=()=>keys.slice(0,keys.indexOf(bp)+1).reverse().map(k=>map.rules[k]).find(Boolean);
+    const api=()=>canvas()?.contentWindow.TVKitHotspots;
+    const field=(key,label,v)=>'<label>'+label+'<input data-pin="'+key+'" value="'+esc(v)+'"></label>';
+    const num=(key,label,v,min,max)=>'<label>'+label+'<input type="number" step="any" min="'+min+'" max="'+max+'" data-pin="'+key+'" value="'+v+'"></label>';
+    const check=(key,label,v)=>'<label class="check"><input type="checkbox" data-pin="'+key+'" '+(v?'checked':'')+'>'+label+'</label>';
+    function target(){
+      const frame=canvas();
+      if(!frame||!api())throw Error('Reload Bricks to load the hotspot tools.');
+      const el=frame.contentDocument.querySelector(map.selector);
+      if(!el)throw Error('No match in the Bricks canvas.');
+      return el;
+    }
+    function picture(r){
+      if(!map.selector.trim())return '<p>Pick a container with a background in Bricks.</p>';
+      try {
+        const url=api().source(target());
+        return '<div class="pin-map"><img draggable="false" alt="Full background" src="'+esc(url)+'">'+
+          r.points.map((p,i)=>'<button data-act="pin-select-'+i+'" style="left:'+p.x+'%;top:'+p.y+'%" aria-pressed="'+(selected===i)+'">'+(i+1)+'</button>').join('')+'</div>';
+      }catch(e){return '<p>'+esc(e.message)+'</p>';}
+    }
+    function screen(){
+      if(!map)return '<h3>Image Hotspots</h3>'+button('pin-new','+ Hotspot map','accent')+
+        maps().map((m,i)=>'<button class="row" data-act="pin-edit-'+i+'"><i class="'+(m.published?'live':'')+'"></i><span>'+esc(m.name)+'<small>'+esc(m.selector)+' · '+(m.published?'Published':'Draft')+'</small></span>›</button>').join('')+
+        '<p>Use a background image on an existing Bricks container. Add numbered pins and guide visitors through the image.</p>';
+      const r=rule(),inherit=!map.rules[bp],p=r.points[selected];
+      return button('pin-list','‹ All maps')+check('live','Preview tour in canvas',live)+
+        field('name','Map name',map.name)+field('selector','Container selector',map.selector)+
+        button('pin-pick','⌖ Pick container')+button('pin-refresh','Refresh image')+check('published','Publish on Save',map.published)+
+        '<h3>Responsive settings</h3><label>Viewport<select data-pin="bp">'+keys.map(k=>'<option value="'+k+'" '+(bp===k?'selected':'')+'>'+labels[k]+'</option>').join('')+'</select></label>'+
+        (bp==='desktop'?'':check('inherit','Inherit from larger viewport',inherit))+
+        '<fieldset '+(inherit?'disabled':'')+'>'+check('enabled','Enable hotspots',r.enabled)+
+        (r.enabled?'<h3>Full image · '+r.points.length+' pins</h3><div class="guide"><p>Match the Bricks viewport, then refresh. Click the image to add a pin, or select a number to edit.</p>'+
+        picture(r)+'</div>'+button('pin-add','+ Pin at center')+button('pin-overview','Overview')+
+        (r.points.length?'<label>Tour order<select data-pin="selected"><option value="-1">Overview</option>'+
+          r.points.map((q,i)=>'<option value="'+i+'" '+(i===selected?'selected':'')+'>'+(i+1)+' · '+esc(q.title)+'</option>').join('')+'</select></label>':'')+
+        (p?'<div class="target">'+field('title','Title',p.title)+'<label>Caption<textarea rows="3" data-pin="caption">'+esc(p.caption)+'</textarea></label>'+
+          '<div class="pair">'+num('x','X (%)',p.x,0,100)+num('y','Y (%)',p.y,0,100)+'</div>'+
+          (r.pan?num('zoom','Zoom (1–6×)',p.zoom,1,6):'')+
+          button('pin-up','↑ Earlier')+button('pin-down','↓ Later')+button('pin-remove','Remove','danger')+'</div>':'')+
+        '<h3>Tour</h3>'+check('pan','Pan and zoom to selected pin',r.pan)+check('enter','Start on entering the viewport',r.enter)+
+        check('buttons','Previous / next buttons',r.buttons)+check('swipe','Swipe to navigate',r.swipe)+check('autoplay','Autoplay on entry',r.autoplay)+
+        (r.pan?num('duration','Move duration (seconds)',r.duration,0,10):'')+
+        (r.autoplay?num('hold','Caption time (seconds)',r.hold,1,120):''):'')+'</fieldset>'+
+        '<details class="guide"><summary>Background &amp; viewport guide</summary><p>Set one non-repeating background image in Bricks. Cover works best. Keep the attachment set to scroll. Place pins on the full image, even outside the current crop.</p><p>Change images in Bricks at each breakpoint. Turn off inheritance here to copy and adjust pins for that viewport. Preview uses the selected settings on the current canvas.</p></details>'+
+        button('pin-delete','Delete map','danger');
+    }
+    function stop(){
+      if(live)api()?.reset();
+      live=false;
+      const el=app.querySelector('[data-pin="live"]');
+      if(el)el.checked=false;
+    }
+    function preview(){
+      if(!live)return;
+      api()?.reset();
+      try {
+        const r=rule();
+        if(!r.enabled||!r.points.length)return message('Enable the map and add a pin to preview.');
+        target();
+        api().apply([{selector:map.selector,rules:{desktop:r}}],selected,message);
+      }catch(e){message(e.message);}
+    }
+    function change(){
+      mark();render();preview();
+    }
+    function add(x,y){
+      const points=rule().points;
+      selected=points.length;
+      points.push({x,y,zoom:1.6,title:'Point '+(selected+1),caption:''});
+      change();
+    }
+    app.addEventListener('click',e=>{
+      if(!e.target.matches('.pin-map img')||!map?.rules[bp])return;
+      const rect=e.target.getBoundingClientRect();
+      add(Math.round((e.clientX-rect.left)/rect.width*10000)/100,Math.round((e.clientY-rect.top)/rect.height*10000)/100);
+    });
+    function select(i){
+      selected=i;render();
+      if(live)api()?.select(i);
+    }
+    function action(key){
+      const [,op,n]=key.split('-');
+      if(op==='pick'){
+        stop();
+        return pick(null,s=>{map.selector=s;change();});
+      }
+      if(op==='refresh'){render();preview();return;}
+      if(op==='add')return add(50,50);
+      if(op==='select'||op==='overview')return select(op==='overview'?-1:Number(n));
+      if(['up','down','remove'].includes(op)){
+        const points=rule().points;
+        if(op==='remove'){points.splice(selected,1);selected=-1;}
+        else {
+          const to=selected+(op==='up'?-1:1);
+          if(!points[to])return;
+          [points[to],points[selected]]=[points[selected],points[to]];
+          selected=to;
+        }
+        change();return;
+      }
+      if(op==='delete'&&!confirm('Delete this map on Save?'))return;
+      stop();bp='desktop';selected=-1;
+      if(op==='new'){
+        map={name:'Hotspot map '+(maps().length+1),selector:'',published:false,rules:{desktop:{
+          enabled:true,pan:true,enter:false,buttons:true,swipe:true,autoplay:false,duration:1,hold:4,points:[]}}};
+        maps().push(map);mark();
+      }else if(op==='edit')map=maps()[n];
+      else {
+        if(op==='delete'){maps().splice(maps().indexOf(map),1);mark();}
+        map=null;
+      }
+      render();app.querySelector('.fields').scrollTop=0;
+    }
+
+    function input(el){
+      const k=el.dataset.pin,v=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;
+      if(k==='live'){if(!v)return stop();live=true;return preview();}
+      if(k==='selected')return select(Number(v));
+      if(k==='bp'){bp=v;selected=-1;render();preview();return;}
+      if(k==='inherit'){
+        if(v&& !confirm('Replace this viewport’s settings and pins with the larger viewport’s settings?')){
+          el.checked=false;return;
+        }
+        if(v)delete map.rules[bp];
+        else map.rules[bp]=structuredClone(rule());
+        selected=-1;
+      }else if(['selector','published','name'].includes(k))map[k]=v;
+      else if(['x','y','zoom','title','caption'].includes(k))rule().points[selected][k]=v;
+      else rule()[k]=v;
+      mark();
+      if(['enabled','pan','inherit','autoplay'].includes(k))render();
+      if(k==='x'||k==='y'){
+        const pin=app.querySelector('.pin-map button[aria-pressed=true]');
+        if(pin)pin.style[k==='x'?'left':'top']=v+'%';
+      }
+      if(k==='title')app.querySelector('[data-pin=selected]').selectedOptions[0].textContent=(selected+1)+' · '+v;
+      if(el.validity.valid)preview();
+    }
+    app.addEventListener('change',e=>{
+      if(e.target.dataset.pin==='selector'){
+        const guide=app.querySelector('.fields > fieldset > .guide');
+        if(guide){
+          guide.querySelectorAll(':scope > :not(:first-child)').forEach(node=>node.remove());
+          guide.insertAdjacentHTML('beforeend',picture(rule()));
+        }
+      }
+    });
+    function validate(){
+      const seen=new Set();
+      for(const m of maps()){
+        const s=m.selector.trim();
+        if(!s||seen.has(s))throw Error('Choose a unique hotspot container for '+m.name+'.');
+        try{document.querySelector(s);}catch{throw Error('Invalid hotspot selector for '+m.name+'.');}
+        seen.add(s);
+        for(const r of Object.values(m.rules)){
+          if(r.duration<0||r.duration>10||r.hold<1||r.hold>120)throw Error('Check tour timings for '+m.name+'.');
+          for(const p of r.points)if(p.x<0||p.x>100||p.y<0||p.y>100||p.zoom<1||p.zoom>6)throw Error('Check hotspot coordinates and zoom for '+m.name+'.');
+        }
+      }
+    }
+    return {screen,action,input,stop,validate};
+  };
+})();

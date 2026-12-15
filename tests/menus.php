@@ -55,3 +55,14 @@ check_value( TinkerValley\Kit\clean_sliders( array($slider,$slider) ), false );
 $slider['rules']['desktop']['count'] = 0;
 check_value( TinkerValley\Kit\clean_sliders( array($slider) ), false );
 echo "Slider settings checks passed.\n";
+function sanitize_textarea_field( $s ) { return strip_tags( $s ); }
+$point = array( 'x'=>0, 'y'=>100, 'zoom'=>1.5, 'title'=>'Handle', 'caption'=>'<b>Detail</b>' );
+$rule = array( 'enabled'=>true, 'pan'=>true, 'duration'=>0.8, 'hold'=>4, 'points'=>array($point) );
+$map = array( 'name'=>'Door', 'selector'=>'.door', 'published'=>true, 'rules'=>array('desktop'=>$rule) );
+$result = TinkerValley\Kit\clean_hotspots( array($map) );
+check_value( $result[0]['rules']['desktop']['points'][0]['caption'], 'Detail' );
+check_value( isset($result[0]['rules']['portrait']), false );
+check_value( TinkerValley\Kit\clean_hotspots( array($map,$map) ), false );
+$map['rules']['desktop']['points'][0]['x'] = 101;
+check_value( TinkerValley\Kit\clean_hotspots( array($map) ), false );
+echo "Hotspot checks passed.\n";

@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: TinkerKit
- * Description: GSAP Visual, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.2.4
+ * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
+ * Version: 0.3.0-beta.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,10 +10,11 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.2.4';
+const VERSION = '0.3.0-beta.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
+require_once __DIR__ . '/includes/hotspots.php';
 require_once __DIR__ . '/includes/class-menu-item.php';
 require_once __DIR__ . '/includes/class-menu-hierarchy.php';
 require_once __DIR__ . '/includes/class-menu-repository.php';
@@ -95,6 +96,8 @@ function workspace() {
 	$result = array( 'revision' => $current['revision'] + 1, 'items' => $items, 'folders' => $folders );
 	$result['sliders'] = clean_sliders( $next['sliders'] ?? $current['sliders'] ?? array() );
 	if ( false === $result['sliders'] ) wp_send_json_error( 'Check slider IDs, selectors and card counts.', 400 );
+	$result['hotspots'] = clean_hotspots( $next['hotspots'] ?? $current['hotspots'] ?? array() );
+	if ( false === $result['hotspots'] ) wp_send_json_error( 'Check hotspot selectors, coordinates and timings.', 400 );
 	if ( ! update_option( LIBRARY, $result, false ) ) wp_send_json_error( 'Library save failed.', 500 );
 	wp_send_json_success( $result );
 }
@@ -123,7 +126,8 @@ function assets() {
 		wp_enqueue_script( 'tvkit-clock', $url . 'vendor/gsap/gsap.min.js', array(), '3.15.0', true );
 		wp_enqueue_script( 'tvkit-menus', $url . 'assets/menus.js', array(), VERSION, true );
 		wp_enqueue_script( 'tvkit-slider-editor', $url . 'assets/slider-editor.js', array(), VERSION, true );
-		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus', 'tvkit-slider-editor' ), VERSION, true );
+		wp_enqueue_script( 'tvkit-hotspot-editor', $url . 'assets/hotspot-editor.js', array(), VERSION, true );
+		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus', 'tvkit-slider-editor', 'tvkit-hotspot-editor' ), VERSION, true );
 		$settings = array( 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( LIBRARY ), 'css' => $url . 'assets/editor.css?ver=' . VERSION );
 		$settings['menus'] = array();
 		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
@@ -146,6 +150,15 @@ function assets() {
 		wp_enqueue_style( 'tvkit-sliders', $url . 'assets/sliders.css', array(), VERSION );
 		wp_enqueue_script( 'tvkit-sliders', $url . 'assets/sliders.js', array(), VERSION, true );
 		wp_add_inline_script( 'tvkit-sliders', 'window.TVKitSliderConfig=' . wp_json_encode( $sliders, $json ) . ';', 'before' );
+	}
+	$hotspots = $preview ? array() : array_values( array_filter( library()['hotspots'] ?? array(), static function ( $map ) {
+		return ! empty( $map['published'] );
+	} ) );
+	if ( $preview || $hotspots ) {
+		wp_enqueue_script( 'gsap', $url . 'vendor/gsap/gsap.min.js', array(), '3.15.0', true );
+		wp_enqueue_style( 'tvkit-hotspots', $url . 'assets/hotspots.css', array(), VERSION );
+		wp_enqueue_script( 'tvkit-hotspots', $url . 'assets/hotspots.js', array( 'gsap' ), VERSION, true );
+		wp_add_inline_script( 'tvkit-hotspots', 'window.TVKitHotspotConfig=' . wp_json_encode( $hotspots, $json ) . ';', 'before' );
 	}
 	$configs = $preview ? array() : live_configs();
 	if ( ! $preview && ! $configs ) return;

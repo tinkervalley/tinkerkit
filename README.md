@@ -1,6 +1,6 @@
 # TinkerKit · Tinker Valley
 
-A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Menu Builder and Sliders.
+A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Menu Builder, Sliders and Image Hotspots.
 
 ## Install on staging
 
@@ -24,6 +24,16 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 4. Touch swipes use native CSS scroll snap by default, including on existing sliders. To limit each swipe to one card, enable **Touch swipe** and **Snap one card**, then open **Advanced settings → Use JavaScript for touch snapping**. This applies to all touch devices at that breakpoint and any smaller ones inheriting it. Leave it off for native iOS gestures. Free scroll always uses native touch scrolling. Mouse drag is independent.
 5. For ID products, put data-slider-prev="products" and data-slider-next="products" on external buttons. Optional dots use an empty data-slider-dots="products" element. Use a distinct selector and ID per controlled slider. Arrow keys, Home and End work when the rail is focused.
 6. Check Publish on Save and Save. The slider profile is site-wide; the selector scopes where it runs. Disabled breakpoints restore the original Bricks layout. Style the active card via [data-slide-active], disabled controls via [aria-disabled="true"], and progress via --tk-slider-progress (0–1) on the track.
+
+## Image Hotspots
+
+1. Give a Bricks container a height and a single non-repeating background image. Use Cover and set the position in Bricks. Use scroll attachment, not fixed, gradients over the image, or a pseudo-element. The container can still have ordinary child content.
+2. Open Image Hotspots → + Hotspot map. Pick the container or type a unique selector and refresh the image. A class targets every matching container. Click the full image in the panel to add pins, including areas cropped out in the canvas. Coordinates are percentages of the source image.
+3. Select a pin to set its title, caption, order and zoom. Zoom is relative to the original background size. At 1× a cropped image can still pan. The tour stops at image edges instead of centering a pin over empty space. Use Preview to test, and Overview to restore the initial crop.
+4. For another image on mobile, set the responsive background in Bricks first. Match the canvas width and TinkerKit viewport, refresh, and uncheck inheritance to edit an independent copy. Returning to inheritance discards the override. Leave pan on and provide navigation for pins outside the crop.
+5. Start on entry moves to the first pin. Autoplay starts on entry and loops while visible. Manual navigation pauses the tour. Reduced motion disables automatic starts and animated movement. Turn on Publish on Save and use TinkerKit Save.
+
+Override `--tk-pin-color`, `--tk-pin-text` and `--tk-caption-bg` on the container to theme the pins and caption. Target `.tk-hs-pin[aria-pressed="true"]` for the selected pin.
 
 ## Build a mobile menu
 
