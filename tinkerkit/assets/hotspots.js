@@ -107,6 +107,28 @@
     }
     const heading=slot('title'),caption=slot('caption');
     const fields=[heading?.node||title,caption?.node||copy];
+    // Animate the changing rows so auto-height Bricks parents and their gaps
+    // follow naturally, without scaling the text or fixing the section height.
+    const rows=[heading?.node,caption?.node,!heading&&!caption?card:null].filter(Boolean);
+    const heights=new Map();
+    function measureRows(){
+      return rows.map(node=>parseFloat(getComputedStyle(node).height));
+    }
+    function resetRows(){
+      for(const tween of heights.values())tween.revert();
+      heights.clear();
+    }
+    function resizeRows(before){
+      const after=measureRows();
+      rows.forEach((node,k)=>{
+        if(!Number.isFinite(before[k]+after[k])||Math.abs(before[k]-after[k])<1)return;
+        const size=gsap.fromTo(node,{height:before[k],overflow:'clip'},{
+          height:after[k],duration:enterTime,ease:'power2.out',
+          onComplete(){heights.delete(node);size.revert();}
+        });
+        heights.set(node,size);
+      });
+    }
     let splits=[],textTween;
     function clearText(){
       textTween?.kill();textTween=null;
@@ -133,12 +155,26 @@
     const cleanups=[],toggles=[],playButtons=[],arrows=[];
     function controls(nodes){
       let motion,hidden=false;
+      // A dedicated flex row would otherwise keep an empty gap even if all
+      // the buttons inside it were display:none.
+      const targets=new Set(nodes);
+      for(const node of nodes){
+        const parent=node.parentElement;
+        if(parent&&parent!==el&&el.contains(parent)&&[...parent.childNodes].every(child=>
+          child.nodeType===1?nodes.includes(child):child.nodeType!==3||!child.textContent.trim()
+        ))targets.add(parent);
+      }
+      const display=[...targets].map(node=>[node,node.style.display,node.style.getPropertyPriority('display')]);
+      function collapse(){
+        if(hidden)for(const [node] of display)node.style.setProperty('display','none','important');
+      }
       function restore(){
+        for(const [node,value,priority] of display)node.style.setProperty('display',value,priority);
         motion?.revert();motion=null;
         nodes.forEach(node=>node.removeAttribute('inert'));
       }
       cleanups.push(restore);
-      return (show,animate)=>{
+      function showControls(show,animate){
         if(!nodes.length||hidden===!show)return;
         restore();
         hidden=!show;
@@ -148,7 +184,8 @@
         }else if(animate){
           motion=gsap.from(nodes,{autoAlpha:0,y:'+=12',duration:enterTime,ease:'expo.out',onComplete:restore});
         }
-      };
+      }
+      return {show:showControls,collapse};
     }
     function bind(node,label,activate){
       on(node,'click',e=>{e.preventDefault();e.stopPropagation();activate();});
@@ -238,7 +275,7 @@
       }
     }
     layer.dataset.tkHotspot=id;
-    const showPlay=controls(playButtons),showArrows=controls(playButtons.length?arrows:[]);
+    const playGroup=controls(playButtons),arrowGroup=controls(playButtons.length?arrows:[]);
     function cancelTimer(){
       timer?.kill();timer=null;
       if(bar)gsap.set(bar,{scaleX:0});
@@ -274,10 +311,16 @@
       schedule();
     }
     function reveal(animate){
+      const before=animate?measureRows():null;
+      resetRows();
       clearText();
-      if(index<0){heading?.restore();caption?.restore();showPlay(true,animate);card.hidden=true;}
+      // Swap layout participation in the same frame as the caption change.
+      if(index<0){
+        arrowGroup.collapse();playGroup.show(true,animate);
+        heading?.restore();caption?.restore();card.hidden=true;
+      }
       if(index>=0){
-        showArrows(true,animate);
+        playGroup.collapse();arrowGroup.show(true,animate);
         const p=points[index];
         heading?.show(p.title);caption?.show(p.caption);
         title.textContent=heading?'':p.title;copy.textContent=caption?'':p.caption;
@@ -285,6 +328,7 @@
         rail.classList.toggle('tk-hs-top',parseFloat(pins[index].style.top)>el.clientHeight*.45);
       }
       const incoming=animate?lines():[];
+      if(before)resizeRows(before);
       if(incoming.length){
         textTween=gsap.fromTo(incoming,{yPercent:55,opacity:0},{yPercent:0,opacity:1,duration:enterTime,ease:'expo.out',
           stagger:{amount:Math.min(.09,(incoming.length-1)*.03)},
@@ -297,8 +341,8 @@
     function go(i,animate=true){
       cancelTimer();tween?.kill();tween=null;textTween?.kill();
       const moving=animate&&r.duration&&!reduced.matches;
-      if(i<0)showArrows(false,moving);
-      else showPlay(false,moving);
+      if(i<0)arrowGroup.show(false,moving);
+      else playGroup.show(false,moving);
       index=i;
       for(const {node,target} of pinControls){
         node.classList.toggle('active',target===i);
@@ -363,7 +407,7 @@
     if(preview>=0&&points[preview])manual(preview);
     return {el,layout,select:manual,stop(){
       observer.disconnect();controller.abort();cancelTimer();pulse?.kill();
-      tween?.kill();clearText();
+      tween?.kill();resetRows();clearText();
       cleanups.forEach(fn=>fn());heading?.restore();caption?.restore();
       layer.remove();restore();
     }};
