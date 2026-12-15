@@ -62,6 +62,15 @@ $map = array( 'name'=>'Door', 'selector'=>'.door', 'published'=>true, 'rules'=>a
 $result = TinkerValley\Kit\clean_hotspots( array($map) );
 check_value( $result[0]['rules']['desktop']['points'][0]['caption'], 'Detail' );
 check_value( isset($result[0]['rules']['portrait']), false );
+check_value( $result[0]['rules']['desktop']['progress'], false );
+$map['id']='system';
+$map['rules']['desktop'] += array('progress'=>true,'color'=>'#fa6611','thickness'=>1);
+$result = TinkerValley\Kit\clean_hotspots( array($map) );
+check_value( $result[0]['id'], 'system' );
+check_value( $result[0]['rules']['desktop']['thickness'], 1 );
+$invalid=$map;
+$invalid['rules']['desktop']['color']='not a color';
+check_value( TinkerValley\Kit\clean_hotspots( array($invalid) ), false );
 check_value( TinkerValley\Kit\clean_hotspots( array($map,$map) ), false );
 $map['rules']['desktop']['points'][0]['x'] = 101;
 check_value( TinkerValley\Kit\clean_hotspots( array($map) ), false );

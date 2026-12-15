@@ -4,6 +4,19 @@
     const labels={desktop:'Desktop · 992+',tablet:'Tablet · 768–991',landscape:'Landscape · 478–767',portrait:'Portrait · ≤477'};
     const keys=Object.keys(labels);
     const maps=()=>library().hotspots;
+    function suggest(m){
+      const base=m.selector.match(/^[.#]([a-zA-Z][\w-]*)$/)?.[1]||'hotspot';
+      let id=base,n=1;
+      while(maps().some(other=>other!==m&&other.id===id))id=base+'-'+(++n);
+      return id;
+    }
+    function setup(){
+      for(const m of maps())if(!m.id)m.id=suggest(m);
+    }
+    function bindings(){
+      const id=map.id||suggest(map);
+      return 'data-hotspot-prev="'+id+'"\ndata-hotspot-next="'+id+'"\n\n<h3 id="'+id+'-title"></h3>\n<span id="'+id+'-caption"></span>';
+    }
     let map,bp='desktop',selected=-1,live=false;
     const rule=()=>keys.slice(0,keys.indexOf(bp)+1).reverse().map(k=>map.rules[k]).find(Boolean);
     const api=()=>canvas()?.contentWindow.TVKitHotspots;
@@ -45,9 +58,14 @@
           (r.pan?num('zoom','Zoom (1–6×)',p.zoom,1,6):'')+
           button('pin-up','↑ Earlier')+button('pin-down','↓ Later')+button('pin-remove','Remove','danger')+'</div>':'')+
         '<h3>Tour</h3>'+check('pan','Pan and zoom to selected pin',r.pan)+check('enter','Start on entering the viewport',r.enter)+
-        check('buttons','Previous / next buttons',r.buttons)+check('swipe','Swipe to navigate',r.swipe)+check('autoplay','Autoplay on entry',r.autoplay)+
+        check('buttons','Built-in previous / next buttons',r.buttons)+check('swipe','Swipe to navigate',r.swipe)+check('autoplay','Autoplay on entry',r.autoplay)+
         (r.pan?num('duration','Move duration (seconds)',r.duration,0,10):'')+
-        (r.autoplay?num('hold','Caption time (seconds)',r.hold,1,120):''):'')+'</fieldset>'+
+        (r.autoplay?num('hold','Caption time (seconds)',r.hold,1,120)+check('progress','Show timer along bottom edge',r.progress)+
+          (r.progress?'<div class="pair"><label>Bar color<input type="color" data-pin="color" value="'+esc(r.color||'#ffffff')+'"></label>'+
+          num('thickness','Height (px)',r.thickness??2,1,12)+'</div>':''):''):'')+'</fieldset>'+
+        '<h3>Custom controls &amp; text</h3>'+field('id','Map ID',map.id||suggest(map))+
+        '<div class="guide"><p>Give your own icons or buttons these attributes. Turn off the built-in arrows above to use only yours.</p>'+
+        '<pre data-bindings>'+esc(bindings())+'</pre><p>Inside the container, assign these IDs to your heading and caption. Use the ID without # in Bricks. Each replaces its matching built-in text. Keep placeholders for the overview or leave them empty.</p></div>'+
         '<details class="guide"><summary>Background &amp; viewport guide</summary><p>Set one non-repeating background image in Bricks. Cover works best. Keep the attachment set to scroll. Place pins on the full image, even outside the current crop.</p><p>Change images in Bricks at each breakpoint. Turn off inheritance here to copy and adjust pins for that viewport. Preview uses the selected settings on the current canvas.</p></details>'+
         button('pin-delete','Delete map','danger');
     }
@@ -64,7 +82,7 @@
         const r=rule();
         if(!r.enabled||!r.points.length)return message('Enable the map and add a pin to preview.');
         target();
-        api().apply([{selector:map.selector,rules:{desktop:r}}],selected,message);
+        api().apply([{id:map.id||suggest(map),selector:map.selector,rules:{desktop:r}}],selected,message);
       }catch(e){message(e.message);}
     }
     function change(){
@@ -89,7 +107,7 @@
       const [,op,n]=key.split('-');
       if(op==='pick'){
         stop();
-        return pick(null,s=>{map.selector=s;change();});
+        return pick(null,s=>{map.selector=s;map.id||=suggest(map);change();});
       }
       if(op==='refresh'){render();preview();return;}
       if(op==='add')return add(50,50);
@@ -131,11 +149,15 @@
         if(v)delete map.rules[bp];
         else map.rules[bp]=structuredClone(rule());
         selected=-1;
-      }else if(['selector','published','name'].includes(k))map[k]=v;
+      }else if(['selector','published','name','id'].includes(k))map[k]=v;
       else if(['x','y','zoom','title','caption'].includes(k))rule().points[selected][k]=v;
       else rule()[k]=v;
       mark();
-      if(['enabled','pan','inherit','autoplay'].includes(k))render();
+      if(k==='id'||k==='selector'){
+        if(k==='selector'&&!map.id)app.querySelector('[data-pin=id]').value=suggest(map);
+        app.querySelector('[data-bindings]').textContent=bindings();
+      }
+      if(['enabled','pan','inherit','autoplay','progress'].includes(k))render();
       if(k==='x'||k==='y'){
         const pin=app.querySelector('.pin-map button[aria-pressed=true]');
         if(pin)pin.style[k==='x'?'left':'top']=v+'%';
@@ -153,18 +175,22 @@
       }
     });
     function validate(){
-      const seen=new Set();
+      setup();
+      const seen=new Set(),ids=new Set();
       for(const m of maps()){
+        if(!/^[a-zA-Z][\w-]*$/.test(m.id)||ids.has(m.id))throw Error('Use a unique map ID starting with a letter for '+m.name+'.');
+        ids.add(m.id);
         const s=m.selector.trim();
         if(!s||seen.has(s))throw Error('Choose a unique hotspot container for '+m.name+'.');
         try{document.querySelector(s);}catch{throw Error('Invalid hotspot selector for '+m.name+'.');}
         seen.add(s);
         for(const r of Object.values(m.rules)){
+          if(r.thickness!=null&&(!Number.isInteger(r.thickness)||r.thickness<1||r.thickness>12))throw Error('Use a whole pixel height from 1 to 12 for '+m.name+'.');
           if(r.duration<0||r.duration>10||r.hold<1||r.hold>120)throw Error('Check tour timings for '+m.name+'.');
           for(const p of r.points)if(p.x<0||p.x>100||p.y<0||p.y>100||p.zoom<1||p.zoom>6)throw Error('Check hotspot coordinates and zoom for '+m.name+'.');
         }
       }
     }
-    return {screen,action,input,stop,validate};
+    return {screen,action,input,stop,validate,setup};
   };
 })();

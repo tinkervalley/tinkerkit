@@ -35,6 +35,14 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 
 Override `--tk-pin-color`, `--tk-pin-text` and `--tk-caption-bg` on the container to theme the pins and caption. Target `.tk-hs-pin[aria-pressed="true"]` for the selected pin.
 
+### Custom controls and text
+
+Use **Custom controls & text → Map ID** to connect Bricks elements. For a container selected with `#system` the suggested map ID is `system`. Save the map after confirming its ID. Use a unique container selector for each independently controlled tour.
+
+- Add `data-hotspot-prev="system"` and `data-hotspot-next="system"` to your own previous and next buttons or icons. In Bricks, enter the attribute name and value separately. Turn off the built-in previous/next buttons for each relevant viewport.
+- Inside the container, give a heading the CSS ID `system-title` and a span the CSS ID `system-caption`. No leading #. Use dedicated text elements. TinkerKit sets their plain text after the camera arrives, retains your styling, and restores the original content on overview. Missing fields still use the built-in caption.
+- With **Autoplay on entry** enabled, check **Show timer along bottom edge**. Choose the color and height (1–12 px). It fills over the caption time, not the pan duration. Manual navigation stops autoplay and clears the bar; Play restarts the tour. Reduced motion suppresses the animated bar.
+
 ## Build a mobile menu
 
 Keep the menu data in Appearance → Menus. Open Menu Builder, choose a WordPress menu and transition, and copy the values shown in the setup guide into Bricks. TinkerKit does not write Bricks element settings. Design the panels and set responsive visibility yourself.

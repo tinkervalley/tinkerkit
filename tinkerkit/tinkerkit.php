@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.3.0-beta.1
+ * Version: 0.3.0-beta.2
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.3.0-beta.1';
+const VERSION = '0.3.0-beta.2';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -97,7 +97,7 @@ function workspace() {
 	$result['sliders'] = clean_sliders( $next['sliders'] ?? $current['sliders'] ?? array() );
 	if ( false === $result['sliders'] ) wp_send_json_error( 'Check slider IDs, selectors and card counts.', 400 );
 	$result['hotspots'] = clean_hotspots( $next['hotspots'] ?? $current['hotspots'] ?? array() );
-	if ( false === $result['hotspots'] ) wp_send_json_error( 'Check hotspot selectors, coordinates and timings.', 400 );
+	if ( false === $result['hotspots'] ) wp_send_json_error( 'Check hotspot IDs, selectors, coordinates and timer settings.', 400 );
 	if ( ! update_option( LIBRARY, $result, false ) ) wp_send_json_error( 'Library save failed.', 500 );
 	wp_send_json_success( $result );
 }

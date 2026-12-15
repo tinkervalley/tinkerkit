@@ -47,7 +47,7 @@
     const offset=(area,size,percent)=>clamp(area/2-size*percent/100,Math.min(0,area-size),Math.max(0,area-size));
     return {width,height,x:offset(w,width,p.x),y:offset(h,height,p.y)};
   }
-  function mount(el,r,img,preview) {
+  function mount(el,r,img,preview,id) {
     let box=geometry(el,img), camera={...box.base}, index=-1, timer, tween, start, visible=false;
     let playing=r.autoplay&&!reduced.matches, entered=false;
     const controller=new AbortController();
@@ -76,6 +76,20 @@
     card.setAttribute('aria-live','polite');card.hidden=true;
     const title=add(card,'strong','title'),copy=add(card,'div','copy');
     const nav=add(layer,'div','nav');
+    const bar=r.autoplay&&r.progress?add(layer,'div','progress'):null;
+    if(bar){
+      bar.style.backgroundColor=r.color||'#ffffff';
+      bar.style.height=(r.thickness||2)+'px';
+      bar.setAttribute('aria-hidden','true');
+    }
+    // Keep the Bricks elements, their styling and the actual original child nodes.
+    function slot(key){
+      const node=el.querySelector('#'+CSS.escape(id+'-'+key));
+      if(!node)return null;
+      const original=[...node.childNodes];
+      return {show(value){node.textContent=value;},restore(){node.replaceChildren(...original);}};
+    }
+    const heading=slot('title'),caption=slot('caption');
     function button(parent,cls,label,text,fn){
       const node=add(parent,'button',cls,text);
       node.type='button';node.setAttribute('aria-label',label);
@@ -88,22 +102,46 @@
       button(nav,'prev','Previous hotspot','←',()=>step(-1));
       button(nav,'next','Next hotspot','→',()=>step(1));
     }
+    const cleanups=[];
+    for(const [key,dir] of [['prev',-1],['next',1]]){
+      for(const node of document.querySelectorAll('[data-hotspot-'+key+'="'+CSS.escape(id)+'"]')){
+        if(!el.contains(node)&&document.querySelector('[data-tk-hotspot="'+CSS.escape(id)+'"]'))continue;
+        on(node,'click',e=>{e.preventDefault();step(dir);});
+        if(!node.matches('button,a[href],input')){
+          for(const [attr,value] of [['role','button'],['tabindex','0'],['aria-label',dir<0?'Previous hotspot':'Next hotspot']]){
+            if(node.hasAttribute(attr))continue;
+            node.setAttribute(attr,value);
+            cleanups.push(()=>node.removeAttribute(attr));
+          }
+          on(node,'keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();step(dir);}});
+        }
+      }
+    }
+    layer.dataset.tkHotspot=id;
     const overview=button(nav,'reset','Return to overview','×',()=>manual(-1));
     overview.hidden=true;
     const play=r.autoplay?button(nav,'play','Play tour','Play',()=>{
       playing=!playing;syncPlay();
       if(playing){entered=true;go((index+1)%points.length);}
     }):null;
+    function cancelTimer(){
+      timer?.kill();timer=null;
+      if(bar)gsap.set(bar,{scaleX:0});
+    }
     function syncPlay(){
-      clearTimeout(timer);
+      cancelTimer();
       if(play){
         play.textContent=playing?'Pause':'Play';
         play.setAttribute('aria-label',playing?'Pause tour':'Play tour');
       }
     }
     function schedule(){
-      clearTimeout(timer);
-      if(visible&&playing&&!tween)timer=setTimeout(()=>go((index+1)%points.length),r.hold*1000);
+      cancelTimer();
+      if(!visible||!playing||tween)return;
+      const next=()=>go((index+1)%points.length);
+      timer=bar&&!reduced.matches
+        ?gsap.to(bar,{scaleX:1,duration:r.hold,ease:'none',onComplete:next})
+        :gsap.delayedCall(r.hold,next);
     }
     function paint(){
       layer.style.setProperty('--tk-hs-room',Math.max(44,el.clientHeight-80)+'px');
@@ -120,18 +158,19 @@
     }
     function reveal(){
       tween=null;
-      if(index<0){restore();prepare();}
+      if(index<0){restore();prepare();heading?.restore();caption?.restore();}
       if(index>=0){
         const p=points[index];
-        title.textContent=p.title;copy.textContent=p.caption;
-        card.hidden=!p.title&&!p.caption;
+        heading?.show(p.title);caption?.show(p.caption);
+        title.textContent=heading?'':p.title;copy.textContent=caption?'':p.caption;
+        card.hidden=!title.textContent&&!copy.textContent;
         rail.classList.toggle('tk-hs-top',parseFloat(pins[index].style.top)>el.clientHeight*.45);
         if(!reduced.matches&&r.duration)gsap.fromTo(card,{opacity:0,y:6},{opacity:1,y:0,duration:.3,overwrite:true});
       }
       schedule();
     }
     function go(i,animate=true){
-      clearTimeout(timer);tween?.kill();gsap.killTweensOf(card);
+      cancelTimer();tween?.kill();gsap.killTweensOf(card);
       card.hidden=true;card.style.opacity='1';index=i;
       overview.hidden=i<0;
       pins.forEach((node,k)=>node.setAttribute('aria-pressed',String(i===k)));
@@ -149,7 +188,7 @@
     }
     if(r.swipe){
       on(el,'touchstart',e=>{
-        start=e.touches.length===1&&!e.target.closest('button,a,input,textarea,select,[contenteditable]')?e.touches[0]:null;
+        start=e.touches.length===1&&!e.target.closest('button,a,input,textarea,select,[contenteditable],[data-hotspot-next],[data-hotspot-prev]')?e.touches[0]:null;
       },{passive:true});
       on(el,'touchcancel',()=>{start=null;});
       on(el,'touchend',e=>{
@@ -167,7 +206,7 @@
     }
     const observer=new IntersectionObserver(([entry])=>{
       visible=entry.isIntersecting;
-      if(!visible){clearTimeout(timer);return;}
+      if(!visible){cancelTimer();return;}
       if(!entered){
         entered=true;
         if((r.enter||playing)&&!reduced.matches){go(0);return;}
@@ -178,7 +217,8 @@
     go(-1,false);
     if(preview>=0&&points[preview])manual(preview);
     return {el,layout,select:manual,stop(){
-      observer.disconnect();controller.abort();clearTimeout(timer);
+      observer.disconnect();controller.abort();cancelTimer();
+      cleanups.forEach(fn=>fn());heading?.restore();caption?.restore();
       tween?.kill();gsap.killTweensOf(card);layer.remove();restore();
     }};
   }
@@ -189,9 +229,9 @@
     const rec=records.get(el);
     rec?.instance?.stop();rec?.resize.disconnect();records.delete(el);
   }
-  function refresh(){
+  function refresh(relayout=true){
     const seen=new Set();
-    for(const map of maps){
+    for(const [number,map] of maps.entries()){
       const rule=ruleFor(map);
       if(!rule?.enabled||!rule.points.length)continue;
       let targets;
@@ -201,9 +241,21 @@
         if(seen.has(el))continue;
         seen.add(el);
         try {
+          // Bricks removes its lazy-load class only when the section approaches view.
+          if(getComputedStyle(el).backgroundImage==='none'){
+            if(records.get(el)?.waiting)continue;
+            remove(el);
+            const wait=new MutationObserver(()=>{
+              if(getComputedStyle(el).backgroundImage!=='none')refresh(false);
+            });
+            wait.observe(el,{attributes:true,attributeFilter:['class','style']});
+            records.set(el,{waiting:true,resize:wait});
+            report?.('Waiting for the container background image.');
+            continue;
+          }
           const url=source(el);
           const prior=records.get(el);
-          if(prior?.rule===rule&&prior.url===url){prior.instance?.layout();continue;}
+          if(prior?.rule===rule&&prior.url===url){if(relayout)prior.instance?.layout();continue;}
           remove(el);
           const img=new Image();
           let size;
@@ -217,7 +269,7 @@
           img.onload=()=>{
             if(records.get(el)!==rec)return;
             try {
-              rec.instance=mount(el,rule,img,preview);
+              rec.instance=mount(el,rule,img,preview,map.id||'hotspot-'+(number+1));
               size=dimensions();
               rec.resize.observe(el);
             } catch(e){remove(el);report?.(e.message);}
@@ -245,5 +297,6 @@
     if(!maps.length)return;
     cancelAnimationFrame(frame);frame=requestAnimationFrame(refresh);
   });
+  window.addEventListener('load',()=>{if(maps.length)refresh(false);},{once:true});
   apply(window.TVKitHotspotConfig||[]);
 })();
