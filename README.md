@@ -25,6 +25,8 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 5. For ID products, put data-slider-prev="products" and data-slider-next="products" on external buttons. Optional dots use an empty data-slider-dots="products" element. Use a distinct selector and ID per controlled slider. Arrow keys, Home and End work when the rail is focused.
 6. Check Publish on Save and Save. The slider profile is site-wide; the selector scopes where it runs. Disabled breakpoints restore the original Bricks layout. Style the active card via [data-slide-active], disabled controls via [aria-disabled="true"], and progress via --tk-slider-progress (0–1) on the track.
 
+**Loop · wrap at either end** is off by default for each slider viewport. Enable it to wrap from the last scroll position to the first or vice versa using arrows, keyboard, mouse drag or a new swipe at the edge. It jumps directly between ends without duplicating cards. Home, End and dots still target specific positions.
+
 ## Image Hotspots
 
 1. Give a Bricks container a height and a single non-repeating background image. Use Cover and set the position in Bricks. Use scroll attachment, not fixed, gradients over the image, or a pseudo-element. The container can still have ordinary child content.

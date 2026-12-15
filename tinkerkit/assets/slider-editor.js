@@ -58,6 +58,7 @@
             (r.auto?'':'<label>Cards per view<input type="number" min="1" max="100" step="any" data-slider="count" value="'+r.count+'"></label>')+
             '<label>Scrolling<select data-slider="snap"><option value="true">Snap one card</option><option value="false" '+(!r.snap?'selected':'')+'>Free scroll</option></select></label>'+
             '<label>Extend through gutters<select data-slider="edge">'+['contained','left','right','both'].map((v,i)=>'<option value="'+v+'" '+(v===r.edge?'selected':'')+'>'+['Contained','Left edge','Right edge','Both edges'][i]+'</option>').join('')+'</select></label>'+
+            checkbox('loop','Loop · wrap at either end',r.loop)+
             checkbox('mouse','Mouse drag',r.mouse)+checkbox('touch','Touch swipe',r.touch)+checkbox('bar','Show scrollbar',r.bar)+checkbox('dots','Pagination dots',r.dots)+
             (r.touch && r.snap ? '<details class="guide"><summary>Advanced settings</summary>'+
               checkbox('jsSwipe','Use JavaScript for touch snapping',r.jsSwipe)+
@@ -72,7 +73,7 @@
     function action(key) {
       stop();
       if(key==='slider-new'){
-        const base={enabled:true,count:1.2,edge:'contained',auto:false,snap:true,mouse:true,touch:true,jsSwipe:false,bar:false,dots:false};
+        const base={enabled:true,count:1.2,edge:'contained',auto:false,snap:true,loop:false,mouse:true,touch:true,jsSwipe:false,bar:false,dots:false};
         let n=1;
         while(items().some(s=>s.id==='slider-'+n))n++;
         current={name:'Slider '+n,id:'slider-'+n,selector:'',published:false,rules:{

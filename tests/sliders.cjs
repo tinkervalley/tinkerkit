@@ -49,6 +49,35 @@ const base='tinkerkit/assets/';
       assert.equal(state.snap,'x mandatory');
       assert.equal(state.stop,'always');
     }
+    const track=page.locator('main');
+    const previous=page.getByText('Prev');
+    assert.equal(await previous.getAttribute('aria-disabled'),'true');
+    for(const snap of [true,false]){
+      await page.evaluate(({s,snap})=>{
+        Object.assign(s.rules.portrait,{loop:true,snap});
+        TVKitSliders.apply([s]);
+      },{s:settings,snap});
+      assert.equal(await previous.getAttribute('aria-disabled'),'false');
+      await previous.click();
+      near((await metrics()).offset,816);
+      await page.getByText('Next').click();
+      near((await metrics()).offset,0);
+      await track.press('ArrowLeft');
+      near((await metrics()).offset,816);
+      await track.press('ArrowRight');
+      near((await metrics()).offset,0);
+      const swipe=dx=>track.evaluate(async (el,dx)=>{
+        for(const type of ['touchstart','touchend']){
+          const e=new Event(type,{bubbles:true});
+          e.touches=e.changedTouches=[{clientX:type==='touchstart'?170:170+dx,clientY:50}];
+          el.dispatchEvent(e);
+        }
+        await new Promise(requestAnimationFrame);
+      },dx);
+      await swipe(60);near((await metrics()).offset,816);
+      await swipe(-60);near((await metrics()).offset,0);
+    }
+    await page.evaluate(s=>TVKitSliders.apply([s]),settings);
     if(safari){
       await page.getByText('Next').click();
       await page.waitForFunction(()=>Math.abs(document.querySelector('main').scrollLeft-296)<1);
@@ -71,6 +100,22 @@ const base='tinkerkit/assets/';
     near((await metrics()).offset,0);
     const cdp=await page.context().newCDPSession(page);
     const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:60}]:[]});
+    for(const jsSwipe of [false,true]){
+      await page.evaluate(({s,jsSwipe})=>{
+        Object.assign(s.rules.portrait,{loop:true,jsSwipe});
+        TVKitSliders.apply([s]);
+      },{s:settings,jsSwipe});
+      await page.mouse.move(100,50);await page.mouse.down();
+      await page.mouse.move(200,50,{steps:5});await page.mouse.up();
+      near((await metrics()).offset,816);
+      await touch('touchStart',250);
+      for(const x of [220,180,140])await touch('touchMove',x);
+      await touch('touchEnd');
+      await page.waitForTimeout(350);
+      near((await metrics()).offset,0);
+      assert.equal(await page.locator('[data-tk-dot][aria-current=true]').getAttribute('aria-label'),'Go to position 1');
+    }
+    await page.evaluate(s=>TVKitSliders.apply([s]),settings);
     await touch('touchStart',300);
     for(const x of [265,220,160,90])await touch('touchMove',x);
     await touch('touchEnd');

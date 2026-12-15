@@ -101,8 +101,23 @@
       if(settleFrame!==undefined)return settle(x);
       el.scrollTo({left:sign*x,behavior:reduced()?'instant':'smooth'});
     }
+    // Only wrap a gesture that started at the boundary, never its momentum.
+    function atEdge(from,dir){
+      return rule.loop&&stops.length>1&&((dir<0&&from<=1)||(dir>0&&from>=stops.at(-1)-1));
+    }
+    function wrap(from,dir) {
+      if(!atEdge(from,dir))return false;
+      const max=stops.at(-1);
+      cancelAnimationFrame(settleFrame);
+      settleFrame=settleTarget=undefined;
+      el.scrollTo({left:dir>0?0:sign*max,behavior:'instant'});
+      delete el.dataset.tkDrag;
+      update();
+      return true;
+    }
     function move(dir) {
       const x=position();
+      if(wrap(x,dir))return;
       go(dir>0?stops.find(v=>v>x+1)??stops.at(-1):[...stops].reverse().find(v=>v<x-1)??0);
     }
     function update() {
@@ -114,8 +129,9 @@
         buttons.forEach((button,i)=>button.setAttribute('aria-current',String(i%stops.length===current)));
         lastIndex=current;
       }
-      for(const node of prev)node.setAttribute('aria-disabled',String(x<=1));
-      for(const node of next)node.setAttribute('aria-disabled',String(x>=max-1));
+      const looping=rule.loop&&stops.length>1;
+      for(const node of prev)node.setAttribute('aria-disabled',String(!looping&&x<=1));
+      for(const node of next)node.setAttribute('aria-disabled',String(!looping&&x>=max-1));
     }
     function measure() {
       stops=points(el,cards,rtl,start+border);
@@ -146,6 +162,29 @@
       }
     });
     on(el,'scroll',()=>{cancelAnimationFrame(scrollFrame);scrollFrame=requestAnimationFrame(update);},{passive:true});
+    if(rule.loop&&rule.touch&&!manualSwipe){
+      let startTouch;
+      on(el,'touchstart',e=>{
+        const t=e.touches[0];
+        startTouch=e.touches.length===1&&!e.target.closest('input,textarea,select,[contenteditable]')
+          ?{x:t.clientX,y:t.clientY,from:position()}:null;
+      },{passive:true});
+      // Block momentum only for outward gestures that would otherwise hit the end.
+      on(el,'touchmove',e=>{
+        if(!startTouch||!e.cancelable||e.touches.length!==1)return;
+        const t=e.touches[0],dx=sign*(startTouch.x-t.clientX);
+        if(atEdge(startTouch.from,dx)&&Math.abs(dx)>Math.abs(startTouch.y-t.clientY)*1.25)e.preventDefault();
+      },{passive:false});
+      on(el,'touchcancel',()=>{startTouch=null;});
+      on(el,'touchend',e=>{
+        if(!startTouch)return;
+        const {x,y,from}=startTouch;
+        startTouch=null;
+        const t=e.changedTouches[0],dx=sign*(x-t.clientX);
+        if(Math.abs(dx)<=Math.max(25,Math.abs(y-t.clientY)*1.25))return;
+        wrap(from,Math.sign(dx));
+      },{passive:true});
+    }
     if(rule.mouse || manualSwipe) {
       on(el,'dragstart',e=>{if(drag)e.preventDefault();});
       on(el,'pointerdown',e=>{
@@ -155,7 +194,7 @@
         // A second swipe should advance from the pending card, not the nearest frame.
         const from=settleTarget??position();
         const index=stops.reduce((best,n,i)=>Math.abs(from-n)<Math.abs(from-stops[best])?i:best,0);
-        drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:el.scrollLeft,index,active:false};
+        drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:el.scrollLeft,from,index,active:false};
       });
       on(window,'pointermove',e=>{
         if(!drag||drag.id!==e.pointerId)return;
@@ -181,7 +220,7 @@
       });
       const finish=e=>{
         if(!drag||drag.id!==e.pointerId)return;
-        const {index,x,y,active}=drag;
+        const {index,x,y,active,from}=drag;
         drag=null;
         // The release can arrive ahead of the last pointermove on a quick flick.
         const delta=sign*(x-e.clientX);
@@ -189,7 +228,8 @@
           if(!rule.snap||e.type!=='pointerup'||Math.abs(delta)<6||Math.abs(delta)<Math.abs(e.clientY-y))return;
           el.dataset.tkDrag='';suppress=true;
         }
-        if(rule.snap){
+        const wrapped=e.type==='pointerup'&&Math.abs(delta)>25&&wrap(from,Math.sign(delta));
+        if(rule.snap&&!wrapped){
           const direction=Math.sign(delta);
           const adjacent=stops[index+direction]??stops[index];
           const threshold=Math.min(25,Math.abs(adjacent-stops[index])/3);
