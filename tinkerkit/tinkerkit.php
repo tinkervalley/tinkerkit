@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.3.8
+ * Version: 0.4.0-beta.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,12 +10,13 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.3.8';
+const VERSION = '0.4.0-beta.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
 require_once __DIR__ . '/includes/hotspots.php';
 require_once __DIR__ . '/includes/class-menu-item.php';
+require_once __DIR__ . '/includes/mega-menu.php';
 require_once __DIR__ . '/includes/class-menu-hierarchy.php';
 require_once __DIR__ . '/includes/class-menu-repository.php';
 require_once __DIR__ . '/includes/class-bricks-integration.php';
@@ -24,7 +25,9 @@ function conflicting_plugin() {
 	return defined( 'TV_GSAP_VERSION' ) || defined( 'TinkerValley\\Visual\\VERSION' ) || defined( 'TV_BMH_VERSION' );
 }
 add_action( 'plugins_loaded', function () {
-	if ( ! conflicting_plugin() ) TV_BMH_Bricks_Integration::init();
+	if ( conflicting_plugin() ) return;
+	TV_BMH_Bricks_Integration::init();
+	Mega_Menu::init();
 } );
 
 function allowed() {
@@ -136,7 +139,7 @@ function assets() {
 				'id' => absint( $menu->term_id ),
 				'name' => $menu->name,
 				'items' => array_map( static function ( $item ) {
-					return array( 'id' => $item->id, 'title' => $item->title, 'depth' => $item->depth, 'parent' => $item->parent_id, 'children' => $item->has_children );
+					return array( 'id' => $item->id, 'title' => $item->title, 'depth' => $item->depth, 'parent' => $item->parent_id, 'children' => $item->has_children, 'mega' => $item->has_mega_menu );
 				}, TV_BMH_Menu_Repository::items( $menu->term_id ) ),
 			);
 		}
@@ -179,6 +182,9 @@ add_action( 'wp_head', function () {
 	if ( builder() || canvas() || conflicting_plugin() ) return;
 	$rules = array();
 	foreach ( live_configs() as $config ) {
+		if ( 'open' === ( $config['megaRole'] ?? '' ) ) {
+			echo '<style>[data-mega-panel]:not([data-tk-shown]),[data-mega-backdrop]:not([data-tk-shown]){display:none!important}</style>';
+		}
 		if ( empty( $config['preventFouc'] ) ) continue;
 		$selector = $config['foucSelector'] ?? '';
 		if ( ! $selector ) $selector = $config['trigger']['selector'] ?? '';

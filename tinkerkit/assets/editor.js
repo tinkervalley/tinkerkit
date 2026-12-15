@@ -210,9 +210,10 @@ Back: data-menu-back="products"</pre>
     return field('item.title','Timeline name') +
       '<div class="pair">'+field('item.status','On save',['draft','publish'])+field('c.condition','Screen',screens)+'</div>'+
       check('c.enabled','Enabled') + '<h3>Trigger</h3>' +
+      (item.config.megaRole ? '<p>Mega Menu · '+esc(item.config.megaRole)+' · Managed click interaction. Edit the animation steps below.</p>' :
       field('t.type','Event',['load','hover','click','scroll','dblclick','focus','custom','manual']) +
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
-      check('t.separate','Handle triggers separately') +
+      check('t.separate','Handle triggers separately')) +
       selectorHelp() +
       (['hover','click','focus'].includes(t.type) ? check('t.reverseOnLeave','Reverse on leave') : '') +
       (t.type==='hover' ? field('t.hoverFallback','Switch hover to click',['none','mobileDown','tabletDown','touch']) : '') +
@@ -357,15 +358,17 @@ Back: data-menu-back="products"</pre>
   const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const hotspots=window.TVKitHotspotEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const menuBuilder = window.TinkerKitMenus({esc,button,canvas,defaults,create(drafts){
-    if (drafts.some(d=>library.items.some(i=>i.config.trigger.selector===d.config.trigger.selector))) {
+    if (drafts.some(d=>library.items.some(i=>d.config.megaRole ? i.config.megaRole===d.config.megaRole : i.config.trigger.selector===d.config.trigger.selector))) {
       throw Error('This menu already has a timeline. Edit it in GSAP Visual or remove it first.');
     }
     const entries=drafts.map(d=>normalize({...d,id:id(),status:'draft'}));
+    for(const {folder} of entries) if(folder && !library.folders.includes(folder)) library.folders.push(folder);
     library.items.unshift(...entries);
     mark(); filter=''; showModule('visual');
     message(entries.length+' draft timelines added. Save to keep them.');
   }});
   function showModule(name) {
+    menuBuilder.restore();
     hotspots.stop();
     sliders.stop();
     disableLive();reset();item=null;selected=-1;moduleName=name;
@@ -381,11 +384,12 @@ Back: data-menu-back="products"</pre>
           <h3>Tools</h3>
           <button class="module" data-act="visual"><b>◫</b><span>GSAP Visual<small>${library.items.length} timelines · Motion editor</small></span>›</button>
           <button class="module" data-act="menus"><b>☰</b><span>Menu Builder<small>Nested navigation &amp; flyouts</small></span>›</button>
+          <button class="module" data-act="mega"><b>▤</b><span>Mega Menu<small>Grouped links, cards &amp; panel motion</small></span>›</button>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
           <button class="module" data-act="hotspots"><b>◎</b><span>Image Hotspots<small>Interactive pins &amp; guided tours</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.3.8</small></footer></aside>`;
+          `:moduleName==='mega'?menuBuilder.mega():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.4.0-beta.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -539,7 +543,11 @@ Back: data-menu-back="products"</pre>
       mark();render();return;
     }
     switch(key) {
-      case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':showModule(key);return;
+      case 'home':case 'visual':case 'menus':case 'mega':case 'sliders':case 'hotspots':showModule(key);return;
+      case 'checkMega':$('#menu-report').textContent=menuBuilder.checkMega();return;
+      case 'previewMega':menuBuilder.previewMega($('#mega-preview').value);return;
+      case 'restoreMega':menuBuilder.restore();return;
+      case 'generateMega':menuBuilder.generateMega();return;
       case 'checkMenu':$('#menu-report').textContent=menuBuilder.check();return;
       case 'generate':menuBuilder.generate();return;
       case 'open':
@@ -558,6 +566,7 @@ Back: data-menu-back="products"</pre>
         finally { busy=false; }
         return;
       case 'close':
+        menuBuilder.restore();
         hotspots.stop();
         sliders.stop();
         moving=null;clearDrop();
@@ -641,7 +650,7 @@ Back: data-menu-back="products"</pre>
   });
   app.addEventListener('change',async e=>{
     const input=e.target;
-    if(moduleName==='menus' && menuBuilder.change(input)) {render();return;}
+    if(['menus','mega'].includes(moduleName) && menuBuilder.change(input)) {render();return;}
     if(input.id==='live') {
       live=input.checked;
       if(live) syncLive();

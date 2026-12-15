@@ -75,7 +75,85 @@
       });
       create(drafts);
     }
-    return {render,check,generate,change(input){
+    const panels = () => Array.from(canvas()?.contentDocument.querySelectorAll('[data-mega-panel]') || []);
+    let undo = [], motion = 'slide', backdrop = true, duration = .5, ease = 'expo.out';
+    function restore() { undo.splice(0).forEach(fn=>fn()); }
+    function previewMega(key) {
+      restore();
+      for(const panel of panels()){
+        const before=panel.getAttribute('style');
+        undo.push(()=>before===null?panel.removeAttribute('style'):panel.setAttribute('style',before));
+        if(panel.dataset.megaPanel!==key)panel.style.setProperty('display','none','important');
+        else {
+          if(panel.ownerDocument.defaultView.getComputedStyle(panel).display==='none')panel.style.setProperty('display','flex','important');
+          panel.style.setProperty('visibility','visible','important');
+          panel.style.setProperty('opacity','1','important');
+        }
+      }
+    }
+    function checkMega(){
+      const keys=panels().map(p=>p.dataset.megaPanel);
+      const buttons=Array.from(canvas()?.contentDocument.querySelectorAll('[data-mega-open]')||[],b=>b.dataset.megaOpen);
+      const issues=[];
+      for(const key of new Set([...buttons,...keys])){
+        if(!key || key.includes('{'))issues.push('Missing or unresolved key: '+key);
+        if(!buttons.includes(key))issues.push('Missing button: '+key);
+        if(keys.filter(k=>k===key).length!==1)issues.push('Expected one panel: '+key);
+      }
+      return issues.join('\n') || (keys.length?keys.length+' panels connected.':'No panels on this canvas.');
+    }
+    function mega(){
+      const labels=new Map(menu?.items.filter(i=>i.mega).map(i=>[String(i.id),i.title])||[]);
+      const options=panels().map(p=>`<option value="${esc(p.dataset.megaPanel)}">${esc(labels.get(p.dataset.megaPanel)||p.dataset.megaPanel)}</option>`).join('');
+      return `<h3>Mega Menu</h3>
+        <p>In Appearance → Menus, enable mega menus on top-level items. Set each child’s heading and display type. Save and reload Bricks.</p>
+        ${menu?`<label>WordPress menu<select id="menu-source">${menus.map(m=>`<option value="${m.id}" ${m===menu?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label><p>${esc([...labels.values()].join(' · ')||'No enabled items yet.')}</p>`:''}
+        ${guide(1,'Connect buttons and panels',`<p>Use the Top level loop. Render a button when {bmh_has_mega_menu} = 1 and a normal link otherwise.</p>${copy('data-mega-open','{bmh_id}')}
+          <p>Place your panel container in the header. Set its open layout in Bricks. Published motion hides inactive panels automatically.</p>
+          ${copy('Panel loop','TinkerKit: Mega Menus: '+(menu?.name||'Your menu'))}${copy('data-mega-panel','{bmh_id}')}
+          <p>Manual panels work too: use the same unique text key on the button and panel.</p>`)}
+        ${guide(2,'Group by heading',`<p>Inside the panel add a block with this loop. Blank headings group together. Hide just the heading text if empty.</p>
+          ${copy('Query','TinkerKit: Mega Menu Headings')}${copy('Title','{bmh_heading}')}${copy('data-mega-heading','{bmh_heading_slug}')}`)}
+        ${guide(3,'Design item loops',`<p>Inside the heading group, add three sibling loops. Show each wrapper when its count is greater than zero.</p>
+          ${['Thumbnail','Link','Feature'].map(t=>copy('Loop','TinkerKit: Mega Menu '+t+'s')+copy('Count','{bmh_'+t.toLowerCase()+'_count}')).join('')}
+          <p>Or choose Mega Menu All Items and condition on {bmh_display}.</p>
+          ${['title','url','thumbnail','description','badge','mega_id'].map(k=>copy(k,'{bmh_'+k+'}')).join('')}`)}
+        ${guide(4,'Optional elements',copy('data-mega-item','true')+copy('data-mega-close','true')+copy('data-mega-backdrop','true')+'<p>Place one backdrop outside the panels, behind the navigation.</p>')}
+        ${button('checkMega','Check canvas')}<div id="menu-report" role="status"></div>
+        ${options?`<label>Canvas preview<select id="mega-preview">${options}</select></label>${button('previewMega','Show panel')}${button('restoreMega','Restore')}`:''}
+        <h3>Click transitions</h3>
+        <label>Entrance<select id="mega-motion"><option value="slide">Fade + slide down</option><option value="fade" ${motion==='fade'?'selected':''}>Fade</option></select></label>
+        <label>Duration (s)<input id="mega-duration" type="number" min="0" step="any" value="${duration}"></label>
+        <label>Ease<input id="mega-ease" value="${esc(ease)}"></label>
+        <label class="check"><input id="mega-overlay" type="checkbox" ${backdrop?'checked':''}>Animate backdrop</label>
+        <p>One shared set for every panel. Edit the drafts in GSAP Visual, keep Manual triggers, publish all and save. Click again, click outside or press Escape to close.</p>
+        ${button('generateMega','Generate animations','accent')}`;
+    }
+    function generateMega(){
+      const target='[data-mega-panel="{trigger.megaOpen}"]';
+      const step=(name,selector,fromVars,toVars,position=0)=>({
+        name,position,targets:[{scope:'document',selector}],method:fromVars?'fromTo':'to',
+        fromVars:fromVars||{},toVars:{duration,ease,...toVars}
+      });
+      const slide=motion==='slide'?{y:-18}:{};
+      const draft=(megaRole,title,...steps)=>({
+        folder:'Mega Menu',title:'Mega · '+title,
+        config:{...defaults(),megaRole,trigger:{type:'manual',selector:'[data-mega-open]',separate:true},steps}
+      });
+      const drafts=[
+        draft('open','Open',step('Reveal panel',target,{opacity:0,...slide},{opacity:1,y:0}),
+          step('Lift items',target+' [data-mega-item]',{opacity:0,y:12},{opacity:1,y:0,stagger:.04},duration*.15)),
+        draft('close','Close',step('Hide panel',target,null,{opacity:0,...slide,duration:duration*.6,ease:'power2.in'})),
+        draft('switch','Switch',step('Fade in next panel',target,{opacity:0},{opacity:1,duration:duration*.6}))
+      ];
+      if(backdrop) drafts.push(draft('backdrop','Backdrop',step('Fade backdrop','[data-mega-backdrop]',{opacity:0},{opacity:1,duration:duration*.6})));
+      create(drafts);
+    }
+    return {mega,checkMega,generateMega,previewMega,restore,render,check,generate,change(input){
+      if(input.id==='mega-motion'){motion=input.value;return false;}
+      if(input.id==='mega-duration'){duration=Math.max(0,Number(input.value)||0);return false;}
+      if(input.id==='mega-ease'){ease=input.value.trim()||'expo.out';return false;}
+      if(input.id==='mega-overlay'){backdrop=input.checked;return false;}
       if(input.id==='menu-source')menu=menus.find(m=>String(m.id)===input.value);
       else if(input.id==='menu-preset')preset=input.value;
       else if(input.id==='menu-overlay')overlay=input.checked;

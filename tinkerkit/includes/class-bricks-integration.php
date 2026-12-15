@@ -24,6 +24,7 @@ final class TV_BMH_Bricks_Integration {
 
 		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
 			$id = absint( $menu->term_id );
+			$options['queryTypes'][ 'tvkit_mega_' . $id ] = 'TinkerKit: Mega Menus: ' . esc_html( $menu->name );
 			$options['queryTypes'][ 'tvkit_root_' . $id ] = 'Top level: ' . esc_html( $menu->name );
 			foreach ( TV_BMH_Menu_Repository::items( $id ) as $item ) {
 				if ( $item->has_children ) {
@@ -44,6 +45,9 @@ final class TV_BMH_Bricks_Integration {
 		$options['queryTypes'][ self::CURRENT_HIERARCHY_ITEMS ] = esc_html__( 'Menu: Current hierarchy items', 'tinkerkit' );
 
 		$options['queryTypes']['tvkit_children'] = 'Menu: Children of current item';
+		foreach ( array( 'headings' => 'Headings', 'thumbnail' => 'Thumbnails', 'link' => 'Links', 'feature' => 'Features', 'all' => 'All Items' ) as $key => $label ) {
+			$options['queryTypes'][ 'tvkit_mega_' . $key ] = 'TinkerKit: Mega Menu ' . $label;
+		}
 		$options['queryTypes']['tvkit_siblings'] = 'Menu: Siblings of current item';
 		return $options;
 	}
@@ -51,6 +55,22 @@ final class TV_BMH_Bricks_Integration {
 	public static function run_query( $results, $query ) {
 		$query_type = isset( $query->object_type ) ? $query->object_type : '';
 		if ( ! is_string( $query_type ) ) return $results;
+		if ( preg_match( '/^tvkit_mega_(\d+)$/D', $query_type, $m ) ) {
+			return array_values( array_filter( self::children( $m[1], 0 ), static function ( $item ) {
+				return $item->has_mega_menu;
+			} ) );
+		}
+		if ( 'tvkit_mega_headings' === $query_type ) {
+			$item = self::current( TV_BMH_Menu_Item::class );
+			return $item && $item->has_mega_menu ? Mega_Menu::groups( self::children( $item->menu_id, $item->id ) ) : array();
+		}
+		if ( preg_match( '/^tvkit_mega_(thumbnail|link|feature|all)$/D', $query_type, $m ) ) {
+			$group = self::current( Mega_Group::class );
+			if ( ! $group ) return array();
+			return array_values( array_filter( $group->items, static function ( $item ) use ( $m ) {
+				return 'all' === $m[1] || $item->display === $m[1];
+			} ) );
+		}
 		if ( preg_match( '/^tvkit_root_(\d+)$/D', $query_type, $m ) ) return self::children( $m[1], 0 );
 		if ( preg_match( '/^tvkit_branch_(\d+)_(\d+)$/D', $query_type, $m ) ) return self::children( $m[1], (int) $m[2] );
 		if ( 'tvkit_children' === $query_type || 'tvkit_siblings' === $query_type ) {
@@ -89,7 +109,7 @@ final class TV_BMH_Bricks_Integration {
 	}
 
 	public static function loop_object_id( $object_id, $object, $query_id ) {
-		if ( $object instanceof TV_BMH_Menu_Item ) {
+		if ( $object instanceof TV_BMH_Menu_Item || $object instanceof Mega_Group ) {
 			return $object->id;
 		}
 
@@ -113,6 +133,9 @@ final class TV_BMH_Bricks_Integration {
 			);
 		}
 
+		foreach ( array( 'heading', 'heading_slug', 'thumbnail_count', 'link_count', 'feature_count', 'thumbnail' ) as $key ) {
+			$tags[] = array( 'name' => '{bmh_' . $key . '}', 'label' => ucfirst( str_replace( '_', ' ', $key ) ), 'group' => 'TinkerKit: Mega menu' );
+		}
 		return $tags;
 	}
 
@@ -123,6 +146,9 @@ final class TV_BMH_Bricks_Integration {
 
 		$name  = trim( $tag, '{}' );
 		$value = self::tag_value( $name );
+		if ( 'bmh_thumbnail' === $name && 'image' === $context && null !== $value ) {
+			return $value ? array( $value ) : array();
+		}
 
 		return null === $value ? $tag : $value;
 	}
@@ -136,6 +162,7 @@ final class TV_BMH_Bricks_Integration {
 			'/\{(bmh_[a-z_]+)\}/',
 			static function( $matches ) {
 				$value = self::tag_value( $matches[1] );
+				if ( 'bmh_thumbnail' === $matches[1] && $value ) return esc_url( wp_get_attachment_image_url( $value, 'full' ) );
 				return null === $value ? $matches[0] : (string) $value;
 			},
 			$content
@@ -143,6 +170,18 @@ final class TV_BMH_Bricks_Integration {
 	}
 
 	private static function tag_value( $name ) {
+		if ( in_array( $name, array( 'bmh_heading', 'bmh_heading_slug', 'bmh_thumbnail_count', 'bmh_link_count', 'bmh_feature_count' ), true ) ) {
+			$group = self::current( Mega_Group::class );
+			if ( $group ) return $group->{substr( $name, 4 )};
+			$item = self::current( TV_BMH_Menu_Item::class );
+			return $item && 'bmh_heading' === $name ? $item->heading : null;
+		}
+		if ( 'bmh_thumbnail' === $name ) {
+			$item = self::current( TV_BMH_Menu_Item::class );
+			if ( ! $item ) return null;
+			if ( $item->image && wp_attachment_is_image( $item->image ) ) return $item->image;
+			return 'post_type' === $item->item_type && $item->object_id ? get_post_thumbnail_id( $item->object_id ) ?: '' : '';
+		}
 		$definitions = self::tag_definitions();
 		if ( isset( $definitions[ $name ] ) && self::current( TV_BMH_Menu_Item::class ) instanceof TV_BMH_Menu_Item ) {
 			$property = $definitions[ $name ]['property'];
@@ -162,6 +201,10 @@ final class TV_BMH_Bricks_Integration {
 
 	private static function tag_definitions() {
 		return array(
+			'bmh_has_mega_menu' => array( 'label' => 'Has mega menu (1/0)', 'property' => 'has_mega_menu' ),
+			'bmh_mega_id' => array( 'label' => 'Mega menu ID', 'property' => 'mega_id' ),
+			'bmh_display' => array( 'label' => 'Display type', 'property' => 'display' ),
+			'bmh_badge' => array( 'label' => 'Badge', 'property' => 'badge' ),
 			'bmh_id'                  => array( 'label' => esc_html__( 'Item ID', 'tinkerkit' ), 'property' => 'id' ),
 			'bmh_parent_id'           => array( 'label' => esc_html__( 'Parent item ID', 'tinkerkit' ), 'property' => 'parent_id' ),
 			'bmh_has_children'        => array( 'label' => esc_html__( 'Has children (1/0)', 'tinkerkit' ), 'property' => 'has_children' ),

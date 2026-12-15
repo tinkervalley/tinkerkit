@@ -399,11 +399,157 @@
     });
   }
 
+  // Build on demand: an inactive close or switch draft must never set initial styles.
+  function registerMega(entries) {
+    const roles = new Map(entries.map(c=>[c.megaRole,c]));
+    const open = roles.get('open');
+    if (!open) return;
+    const media = gsap.matchMedia();
+    mediaContexts.push(media);
+    media.add({
+      desktop:'(min-width: 992px)',aboveMobile:'(min-width: 768px)',tablet:'(min-width: 768px) and (max-width: 991px)',
+      tabletDown:'(max-width: 991px)',mobileLandscape:'(min-width: 478px) and (max-width: 767px)',
+      mobileDown:'(max-width: 767px)',mobilePortrait:'(max-width: 477px)',reduced:'(prefers-reduced-motion: reduce)'
+    }, ({conditions})=>{
+      if (!conditionMatches(open.condition,conditions)) return;
+      const buttons = triggerElements(open).filter(b=>b.dataset.megaOpen);
+      const panels = new Map(safeQuery(document,'[data-mega-panel]').map(p=>[p.dataset.megaPanel,p]));
+      const backdrop = document.querySelector('[data-mega-backdrop]');
+      const previewStyle=editor && document.createElement('style');
+      if(previewStyle){
+        previewStyle.textContent='[data-mega-panel]:not([data-tk-shown]),[data-mega-backdrop]:not([data-tk-shown]){display:none!important}';
+        document.head.append(previewStyle);
+      }
+      const saved = new Map(), animations = new Map();
+      const attr = (el,name,value)=>{
+        if(!saved.has(el))saved.set(el,new Map());
+        const attrs=saved.get(el);
+        if(!attrs.has(name))attrs.set(name,el.getAttribute(name));
+        if(value==null)el.removeAttribute(name);
+        else el.setAttribute(name,value);
+      };
+      let active=null;
+      const update = ()=>{
+        for(const b of buttons){
+          const panel=panels.get(b.dataset.megaOpen);
+          if(!panel)continue;
+          const on=active?.panel===panel;
+          attr(b,'aria-expanded',String(on));
+          attr(b,'data-active',String(on));
+        }
+        attr(document.body,'data-mega-active',active?.button.dataset.megaOpen);
+      };
+      for(const [key,panel] of panels){
+        const id='tk-mega-'+key.replace(/[^a-zA-Z0-9_-]/g,'-');
+        if(!panel.id || document.querySelectorAll('#'+CSS.escape(panel.id)).length>1)attr(panel,'id',id);
+        attr(panel,'aria-hidden','true');
+        attr(panel,'inert','');
+        for(const b of buttons)if(b.dataset.megaOpen===key)attr(b,'aria-controls',panel.id);
+      }
+      update();
+      function clear(el){
+        const list=animations.get(el)||[];
+        animations.delete(el);
+        for(const t of list.reverse()){
+          t.eventCallback('onComplete',null);
+          t.eventCallback('onReverseComplete',null);
+          t.revert();
+          t.data.releaseFlips();
+          t.data.splits.forEach(s=>s.revert());
+        }
+      }
+      function run(el,button,role,finish){
+        const config=roles.get(role);
+        if(!config || !conditionMatches(config.condition,conditions) || (conditions.reduced && config.respectReducedMotion!==false)){
+          finish?.();
+          return;
+        }
+        const t=buildTimeline(config,button,null,conditions);
+        if(!animations.has(el))animations.set(el,[]);
+        animations.get(el).push(t);
+        if(!t.duration()){t.progress(1);finish?.();return;}
+        if(finish)t.eventCallback('onComplete',finish);
+        t.play();
+      }
+      function hide(el){
+        clear(el);
+        attr(el,'data-tk-shown',null);
+      }
+      function close(switching=false){
+        if(!active)return;
+        const {panel,button}=active;
+        active=null;
+        attr(panel,'inert','');
+        attr(panel,'aria-hidden','true');
+        attr(panel,'data-active','false');
+        animations.get(panel)?.forEach(t=>t.pause());
+        run(panel,button,'close',()=>hide(panel));
+        if(switching)return;
+        update();
+        if(backdrop){
+          const t=animations.get(backdrop)?.[0];
+          if(t?.time()>0)t.eventCallback('onReverseComplete',()=>hide(backdrop)).reverse();
+          else hide(backdrop);
+        }
+      }
+      function show(button,panel){
+        button.focus({preventScroll:true});
+        const switching=!!active;
+        close(true);
+        clear(panel);
+        active={panel,button};
+        update();
+        attr(panel,'data-tk-shown','');
+        attr(panel,'data-active','true');
+        attr(panel,'aria-hidden','false');
+        attr(panel,'inert',null);
+        if(backdrop&&!switching){
+          clear(backdrop);
+          attr(backdrop,'data-tk-shown','');
+          run(backdrop,button,'backdrop');
+        }
+        run(panel,button,switching&&roles.has('switch')?'switch':'open');
+      }
+      function click(e){
+        const b=e.target.closest?.('[data-mega-open]');
+        const panel=b && panels.get(b.dataset.megaOpen);
+        if(panel && buttons.includes(b)){
+          e.preventDefault();
+          if(active?.panel===panel)close();
+          else show(b,panel);
+        }else if(active && e.target.closest?.('[data-mega-close]')){
+          e.preventDefault();
+          active.button.focus();
+          close();
+        }else if(active&&!active.panel.contains(e.target))close();
+      }
+      function keydown(e){
+        if(e.key==='Escape'&&active){
+          active.button.focus();
+          close();
+        }else if(e.key==='ArrowDown'&&active && active.button===e.target){
+          e.preventDefault();
+          active.panel.querySelector('a[href],button:not([disabled]),[tabindex="0"]')?.focus();
+        }
+      }
+      document.addEventListener('click',click);
+      document.addEventListener('keydown',keydown);
+      return ()=>{
+        document.removeEventListener('click',click);
+        document.removeEventListener('keydown',keydown);
+        if(previewStyle)previewStyle.remove();
+        animations.forEach((_,el)=>clear(el));
+        saved.forEach((attrs,el)=>attrs.forEach((value,name)=>attr(el,name,value)));
+      };
+    });
+  }
   function init() {
     // Reveal guarded roots and create GSAP's immediateRender states in the same task,
     // before the browser has an opportunity to paint the unanimated state.
     document.documentElement.classList.remove('tv-gsap-loading');
-    configs.filter((config) => config && config.enabled !== false).forEach(register);
+    const enabled=configs.filter(config=>config && config.enabled!==false);
+    enabled.filter(config=>!config.megaRole).forEach(register);
+    registerMega(enabled.filter(config=>config.megaRole));
     startObserver();
     document.dispatchEvent(new CustomEvent('tv-gsap:ready', {detail: {registry}}));
   }
@@ -536,7 +682,7 @@
         if (!triggers.length) return 'No trigger matches this page.';
         const manual = {...config, trigger: {...config.trigger, type: 'manual'}};
         // Expanding every flex item together hides the effect of a single hover.
-        const single = !config.trigger?.separate || config.trigger.type === 'hover';
+        const single = config.megaRole || !config.trigger?.separate || config.trigger.type === 'hover';
         const previewTriggers = single ? triggers.slice(0, 1) : triggers;
         const seenTargets = new Set();
         previewTriggers.forEach((trigger) => {

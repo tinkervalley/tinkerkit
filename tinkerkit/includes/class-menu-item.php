@@ -7,10 +7,18 @@ final class TV_BMH_Menu_Item {
 	public $title, $url, $target, $rel, $description, $attribute_title, $classes;
 	public $menu_order, $object_id, $object_type, $item_type, $type_label;
 	public $depth = 0;
+	public $has_mega_menu, $heading, $display, $badge, $image, $mega_id;
 
 	public function __construct( $item, $menu, $parents, $by_id ) {
 		$this->id = absint( $item->ID );
 		$this->parent_id = absint( $item->menu_item_parent );
+		$mega = Mega_Menu::settings( $this->id );
+		$this->has_mega_menu = ! $this->parent_id && $mega['enabled'];
+		$this->mega_id = $this->parent_id ?: $this->id;
+		$this->heading = $mega['heading'];
+		$this->display = $mega['display'];
+		$this->badge = $mega['badge'];
+		$this->image = $mega['image'];
 		$this->has_children = isset( $parents[ $this->id ] );
 		$this->menu_id = absint( $menu->term_id );
 		$this->menu_name = $menu->name;

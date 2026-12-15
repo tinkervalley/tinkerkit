@@ -8,6 +8,15 @@ function esc_url_raw( $s ) { return $s; }
 function sanitize_html_class( $s ) { return $s; }
 function esc_html__( $s, $domain ) { return $s; }
 function esc_html( $s ) { return $s; }
+function sanitize_title( $s ) { return strtolower( $s ); }
+function get_post_meta( $id, $key, $single ) {
+	return array(
+		12 => array( 'enabled' => true ),
+		13 => array( 'heading' => ' Windows ', 'display' => 'thumbnail', 'image' => 42 ),
+		15 => array( 'heading' => 'windows', 'display' => 'link', 'badge' => 'New' ),
+	)[ $id ] ?? array();
+}
+function wp_attachment_is_image( $id ) { return 42 === $id; }
 function wp_get_nav_menu_object( $id ) { return (object) array( 'term_id' => 7, 'name' => 'Mobile', 'slug' => 'mobile' ); }
 function wp_get_nav_menus( $args ) { return array( wp_get_nav_menu_object( 7 ) ); }
 function wp_get_nav_menu_items( $id, $args ) {
@@ -40,6 +49,20 @@ check_value( Menus::render_content('{bmh_id}/{bmh_depth}/{bmh_has_children}',nul
 array_pop( $bricks_loop_query );
 check_value( Menus::render_tag('{bmh_id}',null), 13 );
 echo "Nested menu checks passed.\n";
+$parents = query( 'tvkit_mega_7' );
+check_value( array_column( $parents, 'id' ), array( 12 ) );
+$bricks_loop_query = array( (object) array( 'is_looping'=>true, 'loop_object'=>$parents[0] ) );
+$groups = query( 'tvkit_mega_headings' );
+check_value( count( $groups ), 1 );
+$bricks_loop_query[] = (object) array( 'is_looping'=>true, 'loop_object'=>$groups[0] );
+check_value( Menus::render_content( '{bmh_heading}/{bmh_thumbnail_count}/{bmh_link_count}/{bmh_feature_count}', null ), 'Windows/1/1/0' );
+check_value( array_column( query( 'tvkit_mega_all' ), 'id' ), array( 13, 15 ) );
+check_value( array_column( query( 'tvkit_mega_link' ), 'id' ), array( 15 ) );
+check_value( query( 'tvkit_mega_feature' ), array() );
+$bricks_loop_query[] = (object) array( 'is_looping'=>true, 'loop_object'=>query( 'tvkit_mega_thumbnail' )[0] );
+check_value( Menus::render_content( '{bmh_mega_id}/{bmh_display}/{bmh_id}', null ), '12/thumbnail/13' );
+check_value( Menus::render_tag( '{bmh_thumbnail}', null, 'image' ), array( 42 ) );
+echo "Mega menu checks passed.\n";
 function sanitize_text_field( $s ) { return strip_tags( $s ); }
 $slider = array('id'=>'products','name'=>'Products','selector'=>'.cards','published'=>true,
 	'rules'=>array('desktop'=>array('enabled'=>false,'count'=>4,'edge'=>'contained'),

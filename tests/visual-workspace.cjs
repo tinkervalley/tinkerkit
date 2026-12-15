@@ -316,6 +316,15 @@ const base='tinkerkit/';
       await flyout.waitForTimeout(1000);
       assert.deepEqual(await flyout.locator('aside,section').evaluateAll(nodes=>nodes.map(n=>Number(getComputedStyle(n).visibility==='visible'))),expected);
     }
+    await frame.setContent('<button data-mega-open="12">Products</button><div data-mega-panel="12" style="display:none">Panel</div>');
+    await act('home');await act('mega');await act('checkMega');
+    assert.match(await page.locator('#menu-report').textContent(),/1 panels connected/);
+    await act('previewMega');
+    assert(await frame.locator('[data-mega-panel]').isVisible());
+    await act('generateMega');
+    assert(!await frame.locator('[data-mega-panel]').isVisible());
+    await act('save');
+    assert.deepEqual(await page.evaluate(()=>window.saved.items.filter(i=>i.folder==='Mega Menu').map(i=>i.config.megaRole)),['open','close','switch','backdrop']);
     const nav=await browser.newPage();
     nav.on('pageerror',e=>errors.push(e.message));
     await nav.setContent(`<button data-target-menu="products">Products</button>
