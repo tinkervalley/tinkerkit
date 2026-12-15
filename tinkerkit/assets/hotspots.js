@@ -3,6 +3,7 @@
   const keys=['desktop','tablet','landscape','portrait'];
   const clamp=(n,min,max)=>Math.max(min,Math.min(n,max));
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const exitTime=.2,enterTime=.38;
   const SplitText=window.SplitText;
   if(SplitText)gsap.registerPlugin(SplitText);
   const ruleFor=map=>{
@@ -125,7 +126,24 @@
       return splits.flatMap(split=>split.lines);
     }
     const points=r.points;
-    const cleanups=[],toggles=[];
+    const cleanups=[],toggles=[],playButtons=[];
+    let playMotion;
+    function hidePlay(animate){
+      if(!playButtons.length)return;
+      playMotion?.revert();
+      playButtons.forEach(node=>node.setAttribute('inert',''));
+      playMotion=gsap.to(playButtons,{autoAlpha:0,y:'-=12',duration:animate?exitTime:0,ease:'power2.in'});
+    }
+    function restorePlay(animate){
+      if(!playMotion)return;
+      // Revert only our tween so Bricks keeps its authored transforms and opacity.
+      playMotion.revert();playMotion=null;
+      playButtons.forEach(node=>node.removeAttribute('inert'));
+      if(animate){
+        playMotion=gsap.from(playButtons,{autoAlpha:0,y:'+=12',duration:enterTime,ease:'expo.out',
+          onComplete:()=>restorePlay(false)});
+      }
+    }
     function bind(node,label,activate){
       on(node,'click',e=>{e.preventDefault();e.stopPropagation();activate();});
       if(node.matches('button,a[href],input'))return;
@@ -178,6 +196,7 @@
       for(const node of document.querySelectorAll('[data-hotspot-'+key+'="'+CSS.escape(id)+'"]')){
         if(!el.contains(node)&&document.querySelector('[data-tk-hotspot="'+CSS.escape(id)+'"]'))continue;
         bind(node,label,activate);
+        if(key==='play'&&!node.hasAttribute('inert'))playButtons.push(node);
         if(key==='toggle'){
           const old=node.getAttribute('aria-pressed');
           toggles.push(node);
@@ -222,7 +241,7 @@
     }
     function reveal(animate){
       clearText();
-      if(index<0){heading?.restore();caption?.restore();card.hidden=true;}
+      if(index<0){heading?.restore();caption?.restore();restorePlay(animate);card.hidden=true;}
       if(index>=0){
         const p=points[index];
         heading?.show(p.title);caption?.show(p.caption);
@@ -232,8 +251,8 @@
       }
       const incoming=animate?lines():[];
       if(incoming.length){
-        textTween=gsap.fromTo(incoming,{yPercent:55,opacity:0},{yPercent:0,opacity:1,duration:.24,ease:'expo.out',
-          stagger:{amount:Math.min(.06,(incoming.length-1)*.02)},
+        textTween=gsap.fromTo(incoming,{yPercent:55,opacity:0},{yPercent:0,opacity:1,duration:enterTime,ease:'expo.out',
+          stagger:{amount:Math.min(.09,(incoming.length-1)*.03)},
           onComplete(){clearText();schedule();}
         });
         return;
@@ -242,6 +261,7 @@
     }
     function go(i,animate=true){
       cancelTimer();tween?.kill();tween=null;textTween?.kill();
+      if(i>=0&&index<0)hidePlay(animate&&r.duration&&!reduced.matches);
       index=i;
       pins.forEach((node,k)=>node.setAttribute('aria-pressed',String(i===k)));
       const dest=i<0||!r.pan?box.base:focus(box,points[i]);
@@ -252,7 +272,7 @@
       if(r.pan)tween=gsap.to(camera,{...dest,duration:r.duration,ease:'expo.out',onUpdate:paint,onComplete:cameraDone});
       const outgoing=lines();
       if(!outgoing.length){reveal(true);return;}
-      textTween=gsap.to(outgoing,{yPercent:-55,opacity:0,duration:.13,ease:'power2.in',
+      textTween=gsap.to(outgoing,{yPercent:-55,opacity:0,duration:exitTime,ease:'power2.in',
         onComplete:()=>reveal(true)});
     }
     function manual(i){
@@ -294,7 +314,7 @@
     if(preview>=0&&points[preview])manual(preview);
     return {el,layout,select:manual,stop(){
       observer.disconnect();controller.abort();cancelTimer();pulse?.kill();
-      tween?.kill();clearText();
+      tween?.kill();clearText();restorePlay(false);
       cleanups.forEach(fn=>fn());heading?.restore();caption?.restore();
       layer.remove();restore();
     }};

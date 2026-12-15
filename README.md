@@ -37,12 +37,12 @@ Use **Hotspot appearance** per breakpoint for the two circle colors and diameter
 
 ### Custom controls and text
 
-On navigation, the heading and caption fade up and out in 130 ms. New lines immediately rise and fade in under temporary line masks, without waiting for the pan. Autoplay starts counting down when both animations finish. Overview restores your original Bricks content. Reduced motion or zero move duration skips the effect.
+On navigation, the heading and caption fade up and out in 200 ms. New lines immediately rise and fade in over 380 ms with a short stagger, without waiting for the pan. Autoplay starts counting down when both animations finish. Overview restores your original Bricks content. Reduced motion or zero move duration skips the effect.
 
 Use **Custom controls & text → Map ID** to connect Bricks elements. For a container selected with `#system` the suggested map ID is `system`. Save the map after confirming its ID. Use a unique container selector for each independently controlled tour.
 
 - No navigation buttons are generated. In Bricks, enter the attribute name and map ID separately on your own buttons. Use `data-hotspot-prev="system"`, `data-hotspot-next="system"` and `data-hotspot-overview="system"` for navigation.
-- Use `data-hotspot-toggle="system"` for one play/pause control, or separate `data-hotspot-play="system"` and `data-hotspot-pause="system"`. Give autoplay tours a pause control. Style the playing state with `[data-hotspot-toggle][aria-pressed="true"]`. Play works even with autoplay disabled.
+- Use `data-hotspot-play="system"` for an overview-only start button. It fades up and out with the original text and returns on overview. Use `data-hotspot-toggle="system"` for a persistent play/pause control or `data-hotspot-pause="system"` to pause. Give autoplay tours a pause control. Style the playing state with `[data-hotspot-toggle][aria-pressed="true"]`. Play works even with autoplay disabled.
 - Inside the container, give a heading the CSS ID `system-title` and a span the CSS ID `system-caption`. No leading #. Use dedicated text elements. TinkerKit sets their plain text after the camera arrives, retains your styling, and restores the original content on overview. Missing fields still use the built-in caption.
 - Check **Show timer along bottom edge** to display playback progress. Choose the color and height (1–12 px). Manual navigation pauses the tour and clears the timer. Play starts at the first pin from overview or restarts the current pin’s countdown. Reduced motion suppresses the animated bar.
 
