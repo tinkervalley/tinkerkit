@@ -64,6 +64,37 @@ const base='tinkerkit/assets/';
       assert.ok(samples.every((x,i)=>!i || dir*(x-samples[i-1])>=-1),samples.join(','));
       near(samples.at(-1),dir===1?296:0);
     }
+    // Replay two gestures in one frame so the second starts before the first settles.
+    const gestures=async paths=>{
+      await page.evaluate(paths=>{
+        const track=document.querySelector('main');
+        track.onpointerup=null;
+        for(const path of paths){
+          const send=(type,[dx,dy=0])=>track.dispatchEvent(new PointerEvent(type,{
+            bubbles:true,pointerId:42,pointerType:'touch',isPrimary:true,clientX:200-dx,clientY:60+dy
+          }));
+          send('pointerdown',[0]);
+          for(const point of path.slice(0,-1))send('pointermove',point);
+          send('pointerup',path.at(-1));
+        }
+      },paths);
+      await page.waitForFunction(()=>!document.querySelector('main').hasAttribute('data-tk-drag'));
+      return (await metrics()).offset;
+    };
+    near(await gestures([[[60],[60]],[[60],[60]]]),592);
+    near(await gestures([[[-10],[-55]]]),296);
+    near(await gestures([[[-7,9],[-55,12],[-60,12]]]),0);
+    near(await gestures([[[8,30],[12,70]]]),0);
+    near(await gestures([[[70],[70]],[[-50],[-50]]]),0);
+    for(const [dir,expected] of [[1,592],[1,816],[-1,296],[-1,0]]){
+      for(let i=0;i<2;i++){
+        await touch('touchStart',200);
+        for(const dx of [18,35,60])await touch('touchMove',200-dir*dx);
+        await touch('touchEnd');
+      }
+      await page.waitForFunction(()=>!document.querySelector('main').hasAttribute('data-tk-drag'));
+      near((await metrics()).offset,expected);
+    }
     await page.emulateMedia({reducedMotion:'reduce'});
     await touch('touchStart',370);
     for(const x of [330,260,150,80,15])await touch('touchMove',x);

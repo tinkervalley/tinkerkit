@@ -75,11 +75,12 @@
     const dots=rule.dots?controls('dots'):[];
     let stops, buttons=[], lastIndex=-1, scrollFrame, drag, suppress=false;
     const position=()=>Math.abs(el.scrollLeft);
-    let settleFrame;
+    let settleFrame, settleTarget;
     const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
     function settle(target) {
       // Keep native snap disabled until we arrive, or it snaps back before the glide.
       cancelAnimationFrame(settleFrame);
+      settleTarget=target;
       const from=position(), distance=target-from, startTime=performance.now();
       const duration=reduced() || Math.abs(distance)<1 ? 0 : 260;
       function tick(now) {
@@ -88,6 +89,7 @@
         if(t<1)settleFrame=requestAnimationFrame(tick);
         else {
           settleFrame=undefined;
+          settleTarget=undefined;
           delete el.dataset.tkDrag;
         }
       }
@@ -148,21 +150,27 @@
         const allowed=e.pointerType==='mouse'?rule.mouse:rule.touch&&rule.snap;
         if(!allowed||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,[contenteditable]'))return;
         suppress=false;
-        const from=position();
+        // A second swipe should advance from the pending card, not the nearest frame.
+        const from=settleTarget??position();
         const index=stops.reduce((best,n,i)=>Math.abs(from-n)<Math.abs(from-stops[best])?i:best,0);
-        drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:el.scrollLeft,index};
+        drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:el.scrollLeft,index,active:false};
       });
       on(window,'pointermove',e=>{
         if(!drag||drag.id!==e.pointerId)return;
         const dx=e.clientX-drag.x;
-        if(!suppress&&Math.abs(dx)<6)return;
-        if(!suppress) {
-          if(Math.abs(e.clientY-drag.y)>Math.abs(dx)){drag=null;return;}
+        if(!drag.active) {
+          // Wait through initial diagonal jitter. Native pan-y cancels vertical gestures.
+          if(Math.abs(dx)<6||Math.abs(e.clientY-drag.y)>Math.abs(dx))return;
           if(settleFrame!==undefined){
             cancelAnimationFrame(settleFrame);
             settleFrame=undefined;
+            settleTarget=undefined;
           }
-          el.setPointerCapture(e.pointerId);
+          drag.left=el.scrollLeft;
+          drag.active=true;
+          // A quick release can retire the pointer before capture. Window listeners still finish it.
+          try { el.setPointerCapture(e.pointerId); }
+          catch(error) { if(error.name!=='NotFoundError')throw error; }
           el.dataset.tkDrag='';suppress=true;
         }
         let target=sign*(drag.left-dx);
@@ -171,10 +179,14 @@
       });
       const finish=e=>{
         if(!drag||drag.id!==e.pointerId)return;
-        const {index}=drag;
+        const {index,x,y,active}=drag;
         drag=null;
-        if(!suppress)return;
-        const delta=position()-stops[index];
+        // The release can arrive ahead of the last pointermove on a quick flick.
+        const delta=sign*(x-e.clientX);
+        if(!active){
+          if(!rule.snap||e.type!=='pointerup'||Math.abs(delta)<6||Math.abs(delta)<Math.abs(e.clientY-y))return;
+          el.dataset.tkDrag='';suppress=true;
+        }
         if(rule.snap){
           const direction=Math.sign(delta);
           const adjacent=stops[index+direction]??stops[index];
