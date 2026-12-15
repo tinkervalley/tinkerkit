@@ -37,6 +37,8 @@ Override `--tk-pin-color`, `--tk-pin-text` and `--tk-caption-bg` on the containe
 
 ### Custom controls and text
 
+On navigation, the heading and caption slide up behind individual line masks. New lines rise into view after the pan, then the autoplay countdown starts. The masks are temporary so the text can wrap normally at rest. Reduced motion or zero move duration skips the effect.
+
 Use **Custom controls & text → Map ID** to connect Bricks elements. For a container selected with `#system` the suggested map ID is `system`. Save the map after confirming its ID. Use a unique container selector for each independently controlled tour.
 
 - Add `data-hotspot-prev="system"` and `data-hotspot-next="system"` to your own previous and next buttons or icons. In Bricks, enter the attribute name and value separately. Turn off the built-in previous/next buttons for each relevant viewport.

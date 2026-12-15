@@ -10,4 +10,5 @@
 .tk-hs-card{background:var(--tk-caption-bg,#111820ed);border-radius:10px;padding:13px 16px;max-width:min(100%,340px);overflow-wrap:anywhere;max-height:min(var(--tk-caption-height,160px),var(--tk-hs-room));overflow:auto;pointer-events:auto;box-sizing:border-box}
 .tk-hs-copy{white-space:pre-line}
 .tk-hs-title{font-weight:650}
+.tk-hs-line-mask,.tk-hs-line{display:block}
 .tk-hs-progress{position:absolute;inset:auto 0 0;transform-origin:left;transform:scaleX(0);pointer-events:none;z-index:4}

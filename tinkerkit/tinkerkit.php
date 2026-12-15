@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.3.0-beta.2
+ * Version: 0.3.0-beta.3
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.3.0-beta.2';
+const VERSION = '0.3.0-beta.3';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -157,7 +157,8 @@ function assets() {
 	if ( $preview || $hotspots ) {
 		wp_enqueue_script( 'gsap', $url . 'vendor/gsap/gsap.min.js', array(), '3.15.0', true );
 		wp_enqueue_style( 'tvkit-hotspots', $url . 'assets/hotspots.css', array(), VERSION );
-		wp_enqueue_script( 'tvkit-hotspots', $url . 'assets/hotspots.js', array( 'gsap' ), VERSION, true );
+		wp_enqueue_script( 'gsap-splittext', $url . 'vendor/gsap/SplitText.min.js', array( 'gsap' ), '3.15.0', true );
+		wp_enqueue_script( 'tvkit-hotspots', $url . 'assets/hotspots.js', array( 'gsap', 'gsap-splittext' ), VERSION, true );
 		wp_add_inline_script( 'tvkit-hotspots', 'window.TVKitHotspotConfig=' . wp_json_encode( $hotspots, $json ) . ';', 'before' );
 	}
 	$configs = $preview ? array() : live_configs();
