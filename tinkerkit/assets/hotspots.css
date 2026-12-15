@@ -7,7 +7,7 @@
 .tk-hs-ring,.tk-hs-dot{grid-area:1/1;border-radius:50%;pointer-events:none}
 .tk-hs-ring{background:var(--tk-pin-outer,#fff);width:var(--tk-pin-outer-size);height:var(--tk-pin-outer-size);opacity:var(--tk-pin-opacity)}
 .tk-hs-dot{position:relative;display:grid;place-items:center;background:var(--tk-pin-color,#fff);color:var(--tk-pin-text,#121820);width:var(--tk-pin-inner-size);height:var(--tk-pin-inner-size)}
-.tk-hs-pin[aria-pressed=true] .tk-hs-dot{outline:1px solid var(--tk-pin-color,#fff);outline-offset:2px}
+.tk-hs-layer:not([data-tk-active-style]) .tk-hs-pin[aria-pressed=true] .tk-hs-dot{outline:1px solid var(--tk-pin-color,#fff);outline-offset:2px}
 .tk-hs-rail{position:absolute;bottom:14px;left:14px;right:14px;display:grid;justify-items:start;z-index:2}
 .tk-hs-rail.tk-hs-top{top:14px;bottom:auto}
 .tk-hs-card{background:var(--tk-caption-bg,#111820ed);border-radius:10px;padding:13px 16px;max-width:min(100%,340px);overflow-wrap:anywhere;max-height:min(var(--tk-caption-height,160px),var(--tk-hs-room));overflow:auto;pointer-events:auto;box-sizing:border-box}

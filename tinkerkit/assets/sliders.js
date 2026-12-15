@@ -18,7 +18,7 @@
     if(max>stops.at(-1)+1) stops.push(max);
     return stops;
   };
-  function mount(el, config, rule) {
+  function mount(el, config, rule, previous) {
     const saved = [];
     const events = new AbortController();
     const on = (node,type,fn,options={})=>node.addEventListener(type,fn,{...options,signal:events.signal});
@@ -72,12 +72,52 @@
     attr(el,'data-tk-track',config.id);
     variable('--tk-slider-progress','0');
     const prior = cards.map(c=>c.getAttribute('data-slide-active'));
-    const controls = key=>Array.from(document.querySelectorAll('[data-slider-'+key+'="'+CSS.escape(config.id)+'"]'));
+    const controls = key=>Array.from(document.querySelectorAll('[data-slider-'+key+'="'+CSS.escape(config.id)+'"]')).filter(node=>!node.closest('[data-tk-copy]'));
     const prev=controls('prev'), next=controls('next');
     const dots=rule.dots?controls('dots'):[];
     let stops, buttons=[], lastIndex=-1, scrollFrame, drag, suppress=false;
     const position=()=>Math.abs(el.scrollLeft);
-    let settleFrame, settleTarget;
+    let settleFrame, settleTarget, idle;
+    const looping=rule.loop && cards.length>1 && el.scrollWidth>el.clientWidth+1;
+    const copies=[];
+    let origin=0,period=0,logicalStops;
+    // Keep native scrolling across the seam. Only reset to the identical middle
+    // copy after momentum stops, never while a finger is moving the rail.
+    function recenter(){
+      if(!looping||drag||settleFrame!==undefined)return;
+      const x=position();
+      if(x<origin-1 || x>=origin+period-1){
+        const target=x+(x<origin-1?period:-period);
+        el.scrollTo({left:sign*target,behavior:'instant'});
+      }
+    }
+    function duplicate(card){
+      const copy=card.cloneNode(true);
+      copy.dataset.tkCopy='';
+      copy.setAttribute('aria-hidden','true');
+      copy.removeAttribute('id');
+      copy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
+      // A preview can be clicked, but must not create extra tab stops or form fields.
+      const originals=[card,...card.querySelectorAll('*')];
+      const mirrors=[copy,...copy.querySelectorAll('*')];
+      mirrors.forEach(node=>{
+        if(node.matches('a,button,input,select,textarea,[tabindex],[contenteditable]'))node.setAttribute('tabindex','-1');
+        if(node.matches('input,select,textarea,button'))node.removeAttribute('name');
+        if(node.matches('script'))node.remove();
+      });
+      on(copy,'click',event=>{
+        const original=originals[mirrors.indexOf(event.target)];
+        event.preventDefault();event.stopPropagation();
+        if(original)original.dispatchEvent(new MouseEvent('click',{
+          bubbles:true,cancelable:true,view:window,ctrlKey:event.ctrlKey,metaKey:event.metaKey,shiftKey:event.shiftKey
+        }));
+      },{capture:true});
+      copies.push(copy);
+      return copy;
+    }
+    function nearest(x){
+      return stops.reduce((best,n,i)=>Math.abs(x-n)<Math.abs(x-stops[best])?i:best,0);
+    }
     const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
     function settle(target) {
       // Keep native snap disabled until we arrive, or it snaps back before the glide.
@@ -93,6 +133,7 @@
           settleFrame=undefined;
           settleTarget=undefined;
           delete el.dataset.tkDrag;
+          recenter();
         }
       }
       tick(startTime);
@@ -101,42 +142,43 @@
       if(settleFrame!==undefined)return settle(x);
       el.scrollTo({left:sign*x,behavior:reduced()?'instant':'smooth'});
     }
-    // Only wrap a gesture that started at the boundary, never its momentum.
-    function atEdge(from,dir){
-      return rule.loop&&stops.length>1&&((dir<0&&from<=1)||(dir>0&&from>=stops.at(-1)-1));
-    }
-    function wrap(from,dir) {
-      if(!atEdge(from,dir))return false;
-      const max=stops.at(-1);
-      cancelAnimationFrame(settleFrame);
-      settleFrame=settleTarget=undefined;
-      el.scrollTo({left:dir>0?0:sign*max,behavior:'instant'});
-      delete el.dataset.tkDrag;
-      update();
-      return true;
-    }
     function move(dir) {
-      const x=position();
-      if(wrap(x,dir))return;
+      const x=settleTarget??position();
       go(dir>0?stops.find(v=>v>x+1)??stops.at(-1):[...stops].reverse().find(v=>v<x-1)??0);
     }
     function update() {
-      const x=position(),max=stops.at(-1);
-      el.style.setProperty('--tk-slider-progress',String(max?Math.min(1,x/max):0));
-      const current=stops.reduce((best,n,i)=>Math.abs(x-n)<Math.abs(x-stops[best])?i:best,0);
+      const x=position(),max=logicalStops.at(-1)-origin;
+      const current=nearest(x)%logicalStops.length;
+      const offset=looping?logicalStops[current]-origin:x;
+      el.style.setProperty('--tk-slider-progress',String(max?Math.min(1,offset/max):0));
       if(current!==lastIndex) {
         cards.forEach((card,i)=>card.toggleAttribute('data-slide-active',current===i));
-        buttons.forEach((button,i)=>button.setAttribute('aria-current',String(i%stops.length===current)));
+        copies.forEach((card,i)=>card.toggleAttribute('data-slide-active',current===i%cards.length));
+        buttons.forEach((button,i)=>button.setAttribute('aria-current',String(i%logicalStops.length===current)));
         lastIndex=current;
       }
-      const looping=rule.loop&&stops.length>1;
       for(const node of prev)node.setAttribute('aria-disabled',String(!looping&&x<=1));
       for(const node of next)node.setAttribute('aria-disabled',String(!looping&&x>=max-1));
     }
     function measure() {
-      stops=points(el,cards,rtl,start+border);
+      if(looping){
+        const before=cards.map(duplicate),after=cards.map(duplicate);
+        el.prepend(...before);el.append(...after);
+        const rail=el.getBoundingClientRect();
+        stops=[...before,...cards,...after].map(card=>{
+          const rect=card.getBoundingClientRect();
+          return position()+(rtl?rail.right-rect.right:rect.left-rail.left)-start-border;
+        });
+        logicalStops=stops.slice(cards.length,2*cards.length);
+        origin=logicalStops[0];
+        period=origin-stops[0];
+        if(previous==null)previous=0;
+      }else{
+        logicalStops=stops=points(el,cards,rtl,start+border);
+      }
+      if(previous!=null)el.scrollTo({left:sign*(origin+previous),behavior:'instant'});
       buttons.forEach(b=>b.remove());buttons=[];lastIndex=-1;
-      if(stops.length>1)for(const container of dots)stops.forEach((value,i)=>{
+      if(logicalStops.length>1)for(const container of dots)logicalStops.forEach((value,i)=>{
         const b=document.createElement('button');
         b.type='button';b.dataset.tkDot='';b.setAttribute('aria-label','Go to position '+(i+1));
         b.onclick=()=>go(value);
@@ -157,34 +199,18 @@
       if(e.target!==el)return;
       if(['ArrowRight','ArrowLeft','End','Home'].includes(e.key)) {
         e.preventDefault();
-        if(e.key==='Home'||e.key==='End')go(e.key==='Home'?0:stops.at(-1));
+        if(e.key==='Home'||e.key==='End')go(e.key==='Home'?origin:logicalStops.at(-1));
         else move(e.key==='ArrowRight'?sign:-sign);
       }
     });
-    on(el,'scroll',()=>{cancelAnimationFrame(scrollFrame);scrollFrame=requestAnimationFrame(update);},{passive:true});
-    if(rule.loop&&rule.touch&&!manualSwipe){
-      let startTouch;
-      on(el,'touchstart',e=>{
-        const t=e.touches[0];
-        startTouch=e.touches.length===1&&!e.target.closest('input,textarea,select,[contenteditable]')
-          ?{x:t.clientX,y:t.clientY,from:position()}:null;
-      },{passive:true});
-      // Block momentum only for outward gestures that would otherwise hit the end.
-      on(el,'touchmove',e=>{
-        if(!startTouch||!e.cancelable||e.touches.length!==1)return;
-        const t=e.touches[0],dx=sign*(startTouch.x-t.clientX);
-        if(atEdge(startTouch.from,dx)&&Math.abs(dx)>Math.abs(startTouch.y-t.clientY)*1.25)e.preventDefault();
-      },{passive:false});
-      on(el,'touchcancel',()=>{startTouch=null;});
-      on(el,'touchend',e=>{
-        if(!startTouch)return;
-        const {x,y,from}=startTouch;
-        startTouch=null;
-        const t=e.changedTouches[0],dx=sign*(x-t.clientX);
-        if(Math.abs(dx)<=Math.max(25,Math.abs(y-t.clientY)*1.25))return;
-        wrap(from,Math.sign(dx));
-      },{passive:true});
-    }
+    on(el,'scroll',()=>{
+      cancelAnimationFrame(scrollFrame);scrollFrame=requestAnimationFrame(update);
+      if(looping){
+        clearTimeout(idle);
+        idle=setTimeout(recenter,160);
+      }
+    },{passive:true});
+    if(looping)on(el,'scrollend',recenter);
     if(rule.mouse || manualSwipe) {
       on(el,'dragstart',e=>{if(drag)e.preventDefault();});
       on(el,'pointerdown',e=>{
@@ -193,8 +219,8 @@
         suppress=false;
         // A second swipe should advance from the pending card, not the nearest frame.
         const from=settleTarget??position();
-        const index=stops.reduce((best,n,i)=>Math.abs(from-n)<Math.abs(from-stops[best])?i:best,0);
-        drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:el.scrollLeft,from,index,active:false};
+        const index=nearest(from);
+        drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:el.scrollLeft,index,active:false};
       });
       on(window,'pointermove',e=>{
         if(!drag||drag.id!==e.pointerId)return;
@@ -220,7 +246,7 @@
       });
       const finish=e=>{
         if(!drag||drag.id!==e.pointerId)return;
-        const {index,x,y,active,from}=drag;
+        const {index,x,y,active}=drag;
         drag=null;
         // The release can arrive ahead of the last pointermove on a quick flick.
         const delta=sign*(x-e.clientX);
@@ -228,8 +254,7 @@
           if(!rule.snap||e.type!=='pointerup'||Math.abs(delta)<6||Math.abs(delta)<Math.abs(e.clientY-y))return;
           el.dataset.tkDrag='';suppress=true;
         }
-        const wrapped=e.type==='pointerup'&&Math.abs(delta)>25&&wrap(from,Math.sign(delta));
-        if(rule.snap&&!wrapped){
+        if(rule.snap){
           const direction=Math.sign(delta);
           const adjacent=stops[index+direction]??stops[index];
           const threshold=Math.min(25,Math.abs(adjacent-stops[index])/3);
@@ -241,25 +266,32 @@
       on(el,'click',e=>{if(suppress){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
     }
     measure();
-    active.set(el,()=>{
+    function offset(){
+      if(!looping)return position();
+      const x=((position()-origin)%period+period)%period;
+      return period-x<1?0:x;
+    }
+    active.set(el,{offset,stop(){
+      clearTimeout(idle);
       events.abort();cancelAnimationFrame(scrollFrame);
       cancelAnimationFrame(settleFrame);
       delete el.dataset.tkDrag;
       buttons.forEach(b=>b.remove());
       cards.forEach((card,i)=>prior[i]===null?card.removeAttribute('data-slide-active'):card.setAttribute('data-slide-active',prior[i]));
+      copies.forEach(copy=>copy.remove());
       saved.reverse().forEach(restore=>restore());
       el.scrollLeft=oldScroll;
-    });
+    }});
   }
 
   function clear() {
     observer?.disconnect();
     cancelAnimationFrame(frame);
-    Array.from(active.values()).reverse().forEach(cleanup=>cleanup());
+    Array.from(active.values()).reverse().forEach(instance=>instance.stop());
     active.clear();
   }
   function refresh() {
-    const positions = new Map([...active.keys()].map(el=>[el,el.scrollLeft]));
+    const positions = new Map([...active].map(([el,instance])=>[el,instance.offset()]));
     clear();
     if(!configs.length)return;
     const bp=breakpoint();
@@ -269,14 +301,13 @@
       let nodes;
       try { nodes=document.querySelectorAll(config.selector); } catch { continue; }
       for(const el of nodes) {
-        if(active.has(el) || !(el instanceof HTMLElement) || el===document.body || el===document.documentElement)continue;
-        mount(el,config,rule);
-        if(active.has(el)&&positions.has(el))el.scrollLeft=positions.get(el);
+        if(active.has(el) || !(el instanceof HTMLElement) || el===document.body || el===document.documentElement || el.closest('[data-tk-copy]'))continue;
+        mount(el,config,rule,positions.get(el));
       }
     }
     observer ||= new MutationObserver(records=>{
       if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(node=>{
-        if(node.nodeType!==1 || node.hasAttribute('data-tk-dot'))return false;
+        if(node.nodeType!==1 || node.hasAttribute('data-tk-dot') || r.target.closest?.('[data-tk-copy]'))return false;
         if(active.has(r.target)||node.matches('[data-slider-next],[data-slider-prev],[data-slider-dots]'))return true;
         return configs.some(config=>{
           try {return r.target.matches?.(config.selector)||node.matches(config.selector)||node.querySelector(config.selector);}catch{return false;}

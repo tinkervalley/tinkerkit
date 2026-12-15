@@ -52,32 +52,57 @@ const base='tinkerkit/assets/';
     const track=page.locator('main');
     const previous=page.getByText('Prev');
     assert.equal(await previous.getAttribute('aria-disabled'),'true');
+    const atCard=async index=>{
+      await page.waitForFunction(i=>Math.abs(document.querySelector('main').scrollLeft-(4+i)*296)<1,index,{timeout:2500});
+    };
+    await track.evaluate(el=>[...el.children].forEach((card,i)=>card.dataset.card=i));
     for(const snap of [true,false]){
       await page.evaluate(({s,snap})=>{
         Object.assign(s.rules.portrait,{loop:true,snap});
         TVKitSliders.apply([s]);
       },{s:settings,snap});
+      await atCard(0);
       assert.equal(await previous.getAttribute('aria-disabled'),'false');
+      assert.equal(await page.locator('[data-tk-dot]').count(),4);
       await previous.click();
-      near((await metrics()).offset,816);
+      await atCard(3);
+      const seam=await track.evaluate(el=>[...el.children].map(c=>[c.dataset.card,c.getBoundingClientRect().left]).filter(([,x])=>x>=0&&x<400));
+      assert.deepEqual(seam,[['3',24],['0',320]]);
+      assert.equal(await track.evaluate(el=>{
+        const original=el.querySelector('[data-card="0"]:not([data-tk-copy]) a');
+        const mirror=el.querySelectorAll('[data-tk-copy][data-card="0"] a')[1];
+        let hits=0;
+        original.addEventListener('click',e=>{e.preventDefault();hits++;},{once:true});
+        mirror.click();
+        return hits===1&&mirror.tabIndex===-1;
+      }),true);
+      if(snap){
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await track.evaluate(el=>{
+          window.trace=[];
+          function sample(){
+            const closest=[...el.querySelectorAll('[data-card="0"]')].map(c=>c.getBoundingClientRect().left)
+              .sort((a,b)=>Math.abs(a-24)-Math.abs(b-24))[0];
+            window.trace.push(closest);
+            if(window.trace.length<45)requestAnimationFrame(sample);
+          }
+          sample();
+        });
+      }
       await page.getByText('Next').click();
-      near((await metrics()).offset,0);
-      await track.press('ArrowLeft');
-      near((await metrics()).offset,816);
-      await track.press('ArrowRight');
-      near((await metrics()).offset,0);
-      const swipe=dx=>track.evaluate(async (el,dx)=>{
-        for(const type of ['touchstart','touchend']){
-          const e=new Event(type,{bubbles:true});
-          e.touches=e.changedTouches=[{clientX:type==='touchstart'?170:170+dx,clientY:50}];
-          el.dispatchEvent(e);
-        }
-        await new Promise(requestAnimationFrame);
-      },dx);
-      await swipe(60);near((await metrics()).offset,816);
-      await swipe(-60);near((await metrics()).offset,0);
+      await atCard(0);
+      if(snap){
+        await page.waitForFunction(()=>window.trace.length===45);
+        const trace=await page.evaluate(()=>window.trace);
+        assert.ok(trace.every((x,i)=>x>=23&&(!i||x<=trace[i-1]+1)),trace.join(','));
+        near(trace.at(-1),24);
+        await page.emulateMedia({reducedMotion:'reduce'});
+      }
+      await track.press('ArrowLeft');await atCard(3);
+      await track.press('ArrowRight');await atCard(0);
     }
     await page.evaluate(s=>TVKitSliders.apply([s]),settings);
+    assert.equal(await track.locator('article').count(),4);
     if(safari){
       await page.getByText('Next').click();
       await page.waitForFunction(()=>Math.abs(document.querySelector('main').scrollLeft-296)<1);
@@ -107,15 +132,19 @@ const base='tinkerkit/assets/';
       },{s:settings,jsSwipe});
       await page.mouse.move(100,50);await page.mouse.down();
       await page.mouse.move(200,50,{steps:5});await page.mouse.up();
-      near((await metrics()).offset,816);
-      await touch('touchStart',250);
-      for(const x of [220,180,140])await touch('touchMove',x);
+      await atCard(3);
+      await touch('touchStart',300);
+      for(const x of [265,220,160,90])await touch('touchMove',x);
       await touch('touchEnd');
-      await page.waitForTimeout(350);
-      near((await metrics()).offset,0);
+      await atCard(0);
+      await page.waitForTimeout(100);
       assert.equal(await page.locator('[data-tk-dot][aria-current=true]').getAttribute('aria-label'),'Go to position 1');
     }
     await page.evaluate(s=>TVKitSliders.apply([s]),settings);
+    near((await metrics()).offset,0);
+    // Separate independent native flicks so Chromium does not combine their momentum.
+    await page.waitForTimeout(550);
+    near((await metrics()).offset,0);
     await touch('touchStart',300);
     for(const x of [265,220,160,90])await touch('touchMove',x);
     await touch('touchEnd');

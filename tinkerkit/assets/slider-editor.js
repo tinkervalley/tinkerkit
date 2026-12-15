@@ -58,7 +58,7 @@
             (r.auto?'':'<label>Cards per view<input type="number" min="1" max="100" step="any" data-slider="count" value="'+r.count+'"></label>')+
             '<label>Scrolling<select data-slider="snap"><option value="true">Snap one card</option><option value="false" '+(!r.snap?'selected':'')+'>Free scroll</option></select></label>'+
             '<label>Extend through gutters<select data-slider="edge">'+['contained','left','right','both'].map((v,i)=>'<option value="'+v+'" '+(v===r.edge?'selected':'')+'>'+['Contained','Left edge','Right edge','Both edges'][i]+'</option>').join('')+'</select></label>'+
-            checkbox('loop','Loop · wrap at either end',r.loop)+
+            checkbox('loop','Seamless loop',r.loop)+
             checkbox('mouse','Mouse drag',r.mouse)+checkbox('touch','Touch swipe',r.touch)+checkbox('bar','Show scrollbar',r.bar)+checkbox('dots','Pagination dots',r.dots)+
             (r.touch && r.snap ? '<details class="guide"><summary>Advanced settings</summary>'+
               checkbox('jsSwipe','Use JavaScript for touch snapping',r.jsSwipe)+

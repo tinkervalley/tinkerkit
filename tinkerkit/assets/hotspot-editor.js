@@ -63,6 +63,11 @@
         '<div class="pair">'+color('innerColor','Inner circle',r.innerColor)+num('innerSize','Diameter (px)',r.innerSize??36,2,160)+
         color('outerColor','Outer circle',r.outerColor)+num('outerSize','Diameter (px)',r.outerSize??48,2,240)+'</div>'+
         num('outerOpacity','Outer opacity (%)',r.outerOpacity??32,0,100)+
+        check('activeStyle','Customize active hotspot',r.activeStyle)+
+        (r.activeStyle?'<div class="target"><h3>Active hotspot</h3><div class="pair">'+
+          color('activeInnerColor','Inner circle',r.activeInnerColor??r.innerColor)+num('activeInnerSize','Diameter (px)',r.activeInnerSize??r.innerSize??36,2,160)+
+          color('activeOuterColor','Outer circle',r.activeOuterColor??r.outerColor)+num('activeOuterSize','Diameter (px)',r.activeOuterSize??r.outerSize??48,2,240)+'</div>'+
+          num('activeOuterOpacity','Outer opacity (%)',r.activeOuterOpacity??r.outerOpacity??32,0,100)+'</div>':'')+
         check('numbers','Show numbers',r.numbers!==false)+(r.numbers===false?'':color('numberColor','Number color',r.numberColor||'#121820'))+
         check('pulse','Pulse outer circle with GSAP',r.pulse)+
         '<h3>Tour</h3>'+check('pan','Pan and zoom to selected pin',r.pan)+check('enter','Start on entering the viewport',r.enter)+
@@ -166,7 +171,13 @@
         if(k==='selector'&&!map.id)app.querySelector('[data-pin=id]').value=suggest(map);
         app.querySelector('[data-bindings]').textContent=bindings();
       }
-      if(['enabled','pan','inherit','numbers','progress'].includes(k))render();
+      if(['enabled','pan','inherit','numbers','progress','activeStyle'].includes(k))render();
+      if(rule().activeStyle){
+        for(const name of ['innerColor','outerColor','innerSize','outerSize','outerOpacity']){
+          const active='active'+name[0].toUpperCase()+name.slice(1);
+          if(k===name&&rule()[active]==null)app.querySelector('[data-pin="'+active+'"]').value=v;
+        }
+      }
       if(k==='x'||k==='y'){
         const pin=app.querySelector('.pin-map button[aria-pressed=true]');
         if(pin)pin.style[k==='x'?'left':'top']=v+'%';
@@ -194,10 +205,11 @@
         try{document.querySelector(s);}catch{throw Error('Invalid hotspot selector for '+m.name+'.');}
         seen.add(s);
         for(const r of Object.values(m.rules)){
-          for(const [key,min,max] of [['thickness',1,12],['innerSize',2,160],['outerSize',2,240],['outerOpacity',0,100]]){
+          for(const [key,min,max] of [['thickness',1,12],['innerSize',2,160],['outerSize',2,240],['outerOpacity',0,100],['activeInnerSize',2,160],['activeOuterSize',2,240],['activeOuterOpacity',0,100]]){
             if(r[key]!=null&&(!Number.isInteger(r[key])||r[key]<min||r[key]>max))throw Error('Check '+key+' for '+m.name+' ('+min+'–'+max+').');
           }
           if((r.outerSize??48)<(r.innerSize??36))throw Error('Outer diameter must be at least the inner diameter for '+m.name+'.');
+          if(r.activeStyle&&(r.activeOuterSize??r.outerSize??48)<(r.activeInnerSize??r.innerSize??36))throw Error('Active outer diameter must be at least the active inner diameter for '+m.name+'.');
           if(r.duration<0||r.duration>10||r.hold<1||r.hold>120)throw Error('Check tour timings for '+m.name+'.');
           for(const p of r.points)if(p.x<0||p.x>100||p.y<0||p.y>100||p.zoom<1||p.zoom>6)throw Error('Check hotspot coordinates and zoom for '+m.name+'.');
         }

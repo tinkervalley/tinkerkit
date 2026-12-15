@@ -20,7 +20,7 @@ function clean_hotspots( $maps ) {
 			if ( ! is_array( $r['points'] ?? null ) ) return false;
 			$rule = array( 'points' => array() );
 			$rule['barPosition'] = ( $r['barPosition'] ?? '' ) === 'top' ? 'top' : 'bottom';
-			foreach ( array( 'color', 'innerColor', 'outerColor', 'numberColor' ) as $field ) {
+			foreach ( array( 'color', 'innerColor', 'outerColor', 'numberColor', 'activeInnerColor', 'activeOuterColor' ) as $field ) {
 				if ( ! isset( $r[$field] ) ) continue;
 				if ( ! is_string( $r[$field] ) || ! preg_match( '/^#[0-9a-fA-F]{6}$/D', $r[$field] ) ) return false;
 				$rule[$field] = $r[$field];
@@ -29,8 +29,15 @@ function clean_hotspots( $maps ) {
 				$value = $r[$field] ?? $range[2];
 				if ( ! is_int( $value ) || $value < $range[0] || $value > $range[1] ) return false;
 				$rule[$field] = $value;
+				$active = 'active' . ucfirst( $field );
+				if ( 'thickness' !== $field && isset( $r[$active] ) ) {
+					if ( ! is_int( $r[$active] ) || $r[$active] < $range[0] || $r[$active] > $range[1] ) return false;
+					$rule[$active] = $r[$active];
+				}
 			}
 			if ( $rule['outerSize'] < $rule['innerSize'] ) return false;
+			$rule['activeStyle'] = ! empty( $r['activeStyle'] );
+			if ( $rule['activeStyle'] && ( $rule['activeOuterSize'] ?? $rule['outerSize'] ) < ( $rule['activeInnerSize'] ?? $rule['innerSize'] ) ) return false;
 			$rule['numbers'] = ! isset( $r['numbers'] ) || ! empty( $r['numbers'] );
 			foreach ( array( 'enabled', 'pan', 'enter', 'autoplay', 'swipe', 'pulse', 'progress' ) as $flag ) {
 				$rule[$flag] = ! empty( $r[$flag] );

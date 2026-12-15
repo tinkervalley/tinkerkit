@@ -168,6 +168,14 @@
     layer.style.setProperty('--tk-pin-inner-size',(r.innerSize??36)+'px');
     layer.style.setProperty('--tk-pin-outer-size',(r.outerSize??48)+'px');
     layer.style.setProperty('--tk-pin-opacity',String((r.outerOpacity??32)/100));
+    const activeVars=new Map();
+    if(r.activeStyle){
+      layer.dataset.tkActiveStyle='';
+      for(const [key,prop,unit] of [['activeInnerColor','color',''],['activeOuterColor','outer',''],
+        ['activeInnerSize','inner-size','px'],['activeOuterSize','outer-size','px'],['activeOuterOpacity','opacity','']]){
+        if(r[key]!=null)activeVars.set('--tk-pin-'+prop,prop==='opacity'?String(r[key]/100):r[key]+unit);
+      }
+    }
     const rings=[];
     const pins=points.map((p,i)=>{
       const pin=add(pinPlane,'span','pin');
@@ -274,7 +282,13 @@
       if(i<0)showArrows(false,moving);
       else showPlay(false,moving);
       index=i;
-      pins.forEach((node,k)=>node.setAttribute('aria-pressed',String(i===k)));
+      pins.forEach((node,k)=>{
+        node.setAttribute('aria-pressed',String(i===k));
+        for(const [key,value] of activeVars){
+          if(i===k)node.style.setProperty(key,value);
+          else node.style.removeProperty(key);
+        }
+      });
       const dest=i<0||!r.pan?box.base:focus(box,points[i]);
       if(!moving){
         Object.assign(camera,dest);paint();reveal(false);cameraDone();return;

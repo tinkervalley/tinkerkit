@@ -25,7 +25,7 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 5. For ID products, put data-slider-prev="products" and data-slider-next="products" on external buttons. Optional dots use an empty data-slider-dots="products" element. Use a distinct selector and ID per controlled slider. Arrow keys, Home and End work when the rail is focused.
 6. Check Publish on Save and Save. The slider profile is site-wide; the selector scopes where it runs. Disabled breakpoints restore the original Bricks layout. Style the active card via [data-slide-active], disabled controls via [aria-disabled="true"], and progress via --tk-slider-progress (0–1) on the track.
 
-**Loop · wrap at either end** is off by default for each slider viewport. Enable it to wrap from the last scroll position to the first or vice versa using arrows, keyboard, mouse drag or a new swipe at the edge. It jumps directly between ends without duplicating cards. Home, End and dots still target specific positions.
+**Seamless loop** is off by default for each viewport. When cards overflow, the first card follows the last and vice versa. Use a fractional count such as 1.2 to preview the next card. Temporary visual copies at both ends are excluded from pagination and keyboard focus. Use shared classes for card styling, not unique IDs. Home, End and dots target the original cards.
 
 ## Image Hotspots
 
@@ -36,6 +36,8 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 5. Start on entry moves to the first pin. Autoplay starts on entry and runs once. Manual navigation pauses the tour. Reduced motion disables automatic starts and animated movement. Turn on Publish on Save and use TinkerKit Save.
 
 Use **Hotspot appearance** per breakpoint for the two circle colors and diameters, outer opacity, optional numbers and GSAP pulse. The pulse stops offscreen and respects reduced motion. The 44px minimum touch target is independent of the drawn diameter. Use `--tk-caption-bg` for the caption and `.tk-hs-pin[aria-pressed="true"]` for the selected pin.
+
+Enable **Customize active hotspot** under Hotspot appearance to override inner and outer colors, diameters and outer opacity for the selected point. Unset fields follow the normal style. Returning to overview clears the active style.
 
 ### Custom controls and text
 
