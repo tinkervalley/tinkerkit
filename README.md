@@ -1,5 +1,7 @@
 # TinkerKit · Tinker Valley
 
+[Try the interactive demos](https://tinkervalley.github.io/tinkerkit/) · [Download the WordPress ZIP](https://github.com/tinkervalley/tinkerkit/releases/latest/download/tinkerkit.zip)
+
 A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Menu Builder, Sliders and Image Hotspots.
 
 ## Install on staging
