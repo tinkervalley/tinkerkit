@@ -88,7 +88,17 @@
       const node=el.querySelector('#'+CSS.escape(id+'-'+key));
       if(!node)return null;
       const original=[...node.childNodes];
-      return {node,show(value){node.textContent=value;},restore(){node.replaceChildren(...original);}};
+      let overview=true;
+      return {
+        node,
+        show(value){overview=false;node.textContent=value;},
+        restore(){overview=true;node.replaceChildren(...original);},
+        // SplitText can empty or move the original text nodes. Only split disposable copies.
+        prepareSplit(){
+          if(overview)node.replaceChildren(...original.map(child=>child.cloneNode(true)));
+        },
+        finishSplit(){if(overview)node.replaceChildren(...original);}
+      };
     }
     const heading=slot('title'),caption=slot('caption');
     const fields=[heading?.node||title,caption?.node||copy];
@@ -96,6 +106,7 @@
     function clearText(){
       textTween?.kill();textTween=null;
       for(const split of splits)split.revert();
+      if(splits.length){heading?.finishSplit();caption?.finishSplit();}
       splits=[];
     }
     function lines(){
@@ -104,6 +115,8 @@
       if(!splits.length){
         for(const field of fields){
           if(!field.textContent.trim()||!field.getClientRects().length)continue;
+          if(field===heading?.node)heading.prepareSplit();
+          if(field===caption?.node)caption.prepareSplit();
           splits.push(SplitText.create(field,{
             type:'lines',mask:'lines',tag:'span',linesClass:'tk-hs-line',aria:'auto'
           }));
@@ -202,10 +215,14 @@
         node.style.left=cx+'px';node.style.top=cy+'px';
       });
     }
-    function reveal(animate){
+    function cameraDone(){
       tween=null;
+      if(index<0){restore();prepare();}
+      schedule();
+    }
+    function reveal(animate){
       clearText();
-      if(index<0){restore();prepare();heading?.restore();caption?.restore();card.hidden=true;}
+      if(index<0){heading?.restore();caption?.restore();card.hidden=true;}
       if(index>=0){
         const p=points[index];
         heading?.show(p.title);caption?.show(p.caption);
@@ -215,8 +232,8 @@
       }
       const incoming=animate?lines():[];
       if(incoming.length){
-        textTween=gsap.fromTo(incoming,{yPercent:105},{yPercent:0,duration:.62,ease:'expo.out',
-          stagger:{amount:Math.min(.32,(incoming.length-1)*.065)},
+        textTween=gsap.fromTo(incoming,{yPercent:55,opacity:0},{yPercent:0,opacity:1,duration:.24,ease:'expo.out',
+          stagger:{amount:Math.min(.06,(incoming.length-1)*.02)},
           onComplete(){clearText();schedule();}
         });
         return;
@@ -224,22 +241,19 @@
       schedule();
     }
     function go(i,animate=true){
-      cancelTimer();tween?.kill();textTween?.kill();
+      cancelTimer();tween?.kill();tween=null;textTween?.kill();
       index=i;
       pins.forEach((node,k)=>node.setAttribute('aria-pressed',String(i===k)));
       const dest=i<0||!r.pan?box.base:focus(box,points[i]);
       if(!animate||!r.duration||reduced.matches){
-        Object.assign(camera,dest);paint();reveal(false);return;
+        Object.assign(camera,dest);paint();reveal(false);cameraDone();return;
       }
+      // Swap text as soon as the exit finishes, independently of camera travel.
+      if(r.pan)tween=gsap.to(camera,{...dest,duration:r.duration,ease:'expo.out',onUpdate:paint,onComplete:cameraDone});
       const outgoing=lines();
-      if(!r.pan&&!outgoing.length){reveal(true);return;}
-      const exit=Math.min(.28,r.duration);
-      tween=gsap.timeline({onComplete:()=>reveal(true)});
-      if(outgoing.length){
-        tween.to(outgoing,{yPercent:-105,duration:exit*.8,ease:'power2.in',
-          stagger:{amount:exit*.2},onComplete(){card.hidden=true;}},0);
-      }
-      if(r.pan)tween.to(camera,{...dest,duration:r.duration,ease:'expo.out',onUpdate:paint},0);
+      if(!outgoing.length){reveal(true);return;}
+      textTween=gsap.to(outgoing,{yPercent:-55,opacity:0,duration:.13,ease:'power2.in',
+        onComplete:()=>reveal(true)});
     }
     function manual(i){
       entered=true;playing=false;syncPlay();go(i);
