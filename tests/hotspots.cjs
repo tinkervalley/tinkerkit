@@ -234,6 +234,17 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
     assert.equal(await play.evaluate(el=>el.inert),false);
     assert.equal(await page.locator('#system-title em').textContent(),'Original');
     assert.equal(await page.locator('#arrows').evaluate(el=>el.style.display),'flex');
+    await page.evaluate(()=>{
+      const rule={enabled:true,pan:true,duration:0,focusX:75,focusY:30,points:[
+        {x:50,y:50,zoom:2},{x:50,y:50,zoom:2,focusX:25,focusY:80},{x:0,y:0,zoom:2}
+      ]};
+      TVKitHotspots.apply([{selector:'main',rules:{desktop:rule}}]);
+    });
+    await pin.waitFor();
+    for(const [i,expected] of [[0,[450,120]],[1,[150,320]],[2,[0,0]]]){
+      await page.evaluate(i=>TVKitHotspots.select(i),i);
+      assert.deepEqual(await page.locator('.tk-hs-pin').nth(i).evaluate(n=>[parseFloat(n.style.left),parseFloat(n.style.top)]),expected);
+    }
     assert.deepEqual(errors,[]);
     console.log(engine+' hotspot checks passed');
   }finally{await browser.close();}

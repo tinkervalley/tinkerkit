@@ -41,6 +41,8 @@ Enable **Customize active hotspot** under Hotspot appearance to override inner a
 
 ### Custom controls and text
 
+With pan and zoom enabled, **Tour → Default focus** sets the landing position for all pins in that viewport. Focus X is measured from the left and Focus Y from the top. For a left-side panel try 75 / 50; for bottom captions try 50 / 30. Existing maps default to 50 / 50. Enable **Override viewport focus** on an individual pin for a different landing position. Image X/Y still identify the original feature. The camera stops at image edges to avoid exposing empty space; increase zoom to allow more travel.
+
 Inside the hotspot container, add both `data-hotspot-active="system"` and `data-hotspot-active-pin="1"` to a div or button. Replace `system` with your map ID and use the pin’s position in the current viewport’s tour, starting at 1. Click, tap, Enter or Space selects that pin and pauses playback. All matching controls receive `.active` and `aria-pressed="true"` while selected, including during autoplay. Overview clears the selection. Style with `[data-hotspot-active="system"].active`.
 
 Swipes and previous/next controls include overview in both directions: previous from the first pin or next from the last pin returns to the original image, text and play button. From overview, previous opens the last pin and next opens the first. Playback stops at overview after the last caption. Pins sit above the background but behind container content.

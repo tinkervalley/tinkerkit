@@ -2,6 +2,16 @@
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
 
+function hotspot_focus( $input, &$output ) {
+	foreach ( array( 'focusX', 'focusY' ) as $key ) {
+		if ( ! isset( $input[$key] ) ) continue;
+		$value = $input[$key];
+		if ( ! is_numeric( $value ) || $value < 0 || $value > 100 ) return false;
+		$output[$key] = (float) $value;
+	}
+	return true;
+}
+
 function clean_hotspots( $maps ) {
 	if ( ! is_array( $maps ) ) return false;
 	$out = array();
@@ -19,6 +29,7 @@ function clean_hotspots( $maps ) {
 			$r = $map['rules'][$bp];
 			if ( ! is_array( $r['points'] ?? null ) ) return false;
 			$rule = array( 'points' => array() );
+			if ( ! hotspot_focus( $r, $rule ) ) return false;
 			$rule['barPosition'] = ( $r['barPosition'] ?? '' ) === 'top' ? 'top' : 'bottom';
 			foreach ( array( 'color', 'innerColor', 'outerColor', 'numberColor', 'activeInnerColor', 'activeOuterColor' ) as $field ) {
 				if ( ! isset( $r[$field] ) ) continue;
@@ -56,6 +67,7 @@ function clean_hotspots( $maps ) {
 					if ( ! is_numeric( $value ) || $value < ( $zoom ? 1 : 0 ) || $value > ( $zoom ? 6 : 100 ) ) return false;
 					$p[$field] = (float) $value;
 				}
+				if ( ! hotspot_focus( $point, $p ) ) return false;
 				$rule['points'][] = $p;
 			}
 			$rules[$bp] = $rule;

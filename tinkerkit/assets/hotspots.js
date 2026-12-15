@@ -44,11 +44,12 @@
     const x=length(css.backgroundPositionX,w-width),y=length(css.backgroundPositionY,h-height);
     return {w,h,left,top,base:{width,height,x,y}};
   }
-  function focus(box,p) {
+  function focus(box,p,rule) {
     const {w,h,base}=box;
     const width=base.width*p.zoom,height=base.height*p.zoom;
-    const offset=(area,size,percent)=>clamp(area/2-size*percent/100,Math.min(0,area-size),Math.max(0,area-size));
-    return {width,height,x:offset(w,width,p.x),y:offset(h,height,p.y)};
+    const offset=(area,size,percent,target)=>clamp((area*target-size*percent)/100,Math.min(0,area-size),Math.max(0,area-size));
+    return {width,height,x:offset(w,width,p.x,p.focusX??rule.focusX??50),
+      y:offset(h,height,p.y,p.focusY??rule.focusY??50)};
   }
   function mount(el,r,img,preview,id) {
     let box=geometry(el,img), camera={...box.base}, index=-1, timer, tween, start, visible=false;
@@ -355,7 +356,7 @@
           else node.style.removeProperty(key);
         }
       });
-      const dest=i<0||!r.pan?box.base:focus(box,points[i]);
+      const dest=i<0||!r.pan?box.base:focus(box,points[i],r);
       if(!moving){
         Object.assign(camera,dest);paint();reveal(false);cameraDone();return;
       }

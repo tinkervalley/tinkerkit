@@ -57,8 +57,10 @@
         (r.points.length?'<label>Tour order<select data-pin="selected"><option value="-1">Overview</option>'+
           r.points.map((q,i)=>'<option value="'+i+'" '+(i===selected?'selected':'')+'>'+(i+1)+' · '+esc(q.title)+'</option>').join('')+'</select></label>':'')+
         (p?'<div class="target">'+field('title','Title',p.title)+'<label>Caption<textarea rows="3" data-pin="caption">'+esc(p.caption)+'</textarea></label>'+
-          '<div class="pair">'+num('x','X (%)',p.x,0,100)+num('y','Y (%)',p.y,0,100)+'</div>'+
-          (r.pan?num('zoom','Zoom (1–6×)',p.zoom,1,6):'')+
+          '<div class="pair">'+num('x','Image X (%)',p.x,0,100)+num('y','Image Y (%)',p.y,0,100)+'</div>'+
+          (r.pan?num('zoom','Zoom (1–6×)',p.zoom,1,6)+
+            check('overrideFocus','Override viewport focus',p.focusX!=null)+
+            (p.focusX!=null?'<div class="pair">'+num('pinFocusX','Focus X (%)',p.focusX,0,100)+num('pinFocusY','Focus Y (%)',p.focusY,0,100)+'</div>':''):'')+
           button('pin-up','↑ Earlier')+button('pin-down','↓ Later')+button('pin-remove','Remove','danger')+'</div>':'')+
         '<h3>Hotspot appearance</h3>'+
         '<div class="pair">'+color('innerColor','Inner circle',r.innerColor)+num('innerSize','Diameter (px)',r.innerSize??36,2,160)+
@@ -72,6 +74,9 @@
         check('numbers','Show numbers',r.numbers!==false)+(r.numbers===false?'':color('numberColor','Number color',r.numberColor||'#121820'))+
         check('pulse','Pulse outer circle with GSAP',r.pulse)+
         '<h3>Tour</h3>'+check('pan','Pan and zoom to selected pin',r.pan)+check('enter','Start on entering the viewport',r.enter)+
+        (r.pan?'<div class="guide"><h3>Default focus · '+labels[bp]+'</h3><div class="pair">'+
+          num('focusX','Focus X (%)',r.focusX??50,0,100)+num('focusY','Focus Y (%)',r.focusY??50,0,100)+
+          '</div><p>Where the active pin lands in the container, measured from the left and top. Use 50 / 50 for center or 75 / 50 to leave room on the left. If the image reaches an edge, increase the pin’s zoom.</p></div>':'')+
         check('swipe','Swipe to navigate',r.swipe)+check('autoplay','Autoplay on entry',r.autoplay)+
         (r.pan?num('duration','Move duration (seconds)',r.duration,0,10):'')+
         num('hold','Caption time (seconds)',r.hold,1,120)+check('progress','Show progress bar',r.progress)+
@@ -165,6 +170,12 @@
         if(v)delete map.rules[bp];
         else map.rules[bp]=structuredClone(rule());
         selected=-1;
+      }else if(k==='overrideFocus'){
+        const r=rule(),p=r.points[selected];
+        if(v){p.focusX=r.focusX??50;p.focusY=r.focusY??50;}
+        else {delete p.focusX;delete p.focusY;}
+      }else if(k==='pinFocusX'||k==='pinFocusY'){
+        rule().points[selected][k==='pinFocusX'?'focusX':'focusY']=v;
       }else if(['selector','published','name','id'].includes(k))map[k]=v;
       else if(['x','y','zoom','title','caption'].includes(k))rule().points[selected][k]=v;
       else rule()[k]=v;
@@ -173,7 +184,7 @@
         if(k==='selector'&&!map.id)app.querySelector('[data-pin=id]').value=suggest(map);
         app.querySelector('[data-bindings]').textContent=bindings();
       }
-      if(['enabled','pan','inherit','numbers','progress','activeStyle'].includes(k))render();
+      if(['enabled','pan','inherit','numbers','progress','activeStyle','overrideFocus'].includes(k))render();
       if(rule().activeStyle){
         for(const name of ['innerColor','outerColor','innerSize','outerSize','outerOpacity']){
           const active='active'+name[0].toUpperCase()+name.slice(1);
@@ -207,6 +218,9 @@
         try{document.querySelector(s);}catch{throw Error('Invalid hotspot selector for '+m.name+'.');}
         seen.add(s);
         for(const r of Object.values(m.rules)){
+          for(const target of [r,...r.points]){
+            if([target.focusX,target.focusY].some(v=>v!=null&&(!Number.isFinite(v)||v<0||v>100)))throw Error('Focus X and Y must be between 0 and 100 for '+m.name+'.');
+          }
           for(const [key,min,max] of [['thickness',1,12],['innerSize',2,160],['outerSize',2,240],['outerOpacity',0,100],['activeInnerSize',2,160],['activeOuterSize',2,240],['activeOuterOpacity',0,100]]){
             if(r[key]!=null&&(!Number.isInteger(r[key])||r[key]<min||r[key]>max))throw Error('Check '+key+' for '+m.name+' ('+min+'–'+max+').');
           }
