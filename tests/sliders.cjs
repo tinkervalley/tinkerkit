@@ -1,16 +1,17 @@
-const {chromium}=require('playwright');
+const {chromium,webkit,devices}=require('playwright');
+const safari=process.argv.includes('--webkit');
 const assert=require('node:assert/strict');
 const base='tinkerkit/assets/';
 (async()=>{
-  const browser=await chromium.launch();
+  const browser=await (safari?webkit:chromium).launch();
   try{
-    const page=await browser.newPage({viewport:{width:400,height:700},hasTouch:true,reducedMotion:'reduce'});
+    const page=await browser.newPage({...(safari?devices['iPhone 13']:{}),viewport:{width:400,height:700},hasTouch:true,reducedMotion:'reduce'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     const markup=`<style>body{margin:0}section{padding:0 24px}main{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;width:100%;align-items:stretch}article{min-height:110px}article:first-child{min-height:150px}</style>
       <section><main class="cards">${'<article><a href="#bad">Card</a></article>'.repeat(4)}</main></section>
       <button data-slider-prev="products">Prev</button><span data-slider-next="products">Next</span><div data-slider-dots="products"></div>`;
-    await page.setContent(markup);
+    await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1">'+markup);
     const settings={id:'products',name:'Products',selector:'.cards',rules:{
       desktop:{enabled:false},tablet:{enabled:true,count:2.5,edge:'contained',snap:false,mouse:true,touch:true},
       landscape:{enabled:true,count:1.5,edge:'right',snap:true,mouse:true,touch:true},
@@ -30,6 +31,33 @@ const base='tinkerkit/assets/';
     near(m.x,24);near(m.peek,0.2);near(m.left,0);near(m.right,400);near(m.doc,400);
     assert.deepEqual(m.heights,[150,150,150,150]);
     assert.equal(await page.locator('[data-tk-dot]').count(),4);
+    if(safari){
+      // A native scroll can cancel the pointer stream. JS must never take over the rail.
+      const state=await page.evaluate(()=>{
+        const el=document.querySelector('main');
+        const send=(type,x)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:5,
+          pointerType:'touch',isPrimary:true,clientX:x,clientY:60}));
+        send('pointerdown',200);
+        send('pointermove',182);
+        const result={drag:el.hasAttribute('data-tk-drag'),action:getComputedStyle(el).touchAction,
+          snap:getComputedStyle(el).scrollSnapType,stop:getComputedStyle(el.firstElementChild).scrollSnapStop};
+        send('pointercancel',182);
+        return result;
+      });
+      assert.equal(state.drag,false);
+      assert.match(state.action,/pan-x|auto|manipulation/);
+      assert.equal(state.snap,'x mandatory');
+      assert.equal(state.stop,'always');
+      await page.getByText('Next').click();
+      await page.waitForFunction(()=>Math.abs(document.querySelector('main').scrollLeft-296)<1);
+      await page.waitForTimeout(400);
+      near((await metrics()).offset,296);
+      await page.evaluate(s=>{s.rules.portrait.touch=false;window.TVKitSliders.apply([s]);},settings);
+      assert.match(await page.locator('main').evaluate(el=>getComputedStyle(el).touchAction),/^pan-y/);
+      assert.deepEqual(errors,[]);
+      console.log('WebKit native snap checks passed');
+      return;
+    }
     await page.getByText('Next').click();
     near((await metrics()).offset,296);
     await page.getByText('Prev').click();

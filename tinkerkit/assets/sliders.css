@@ -31,7 +31,7 @@
 [data-tk-track][data-tk-snap]:not([data-tk-drag]) {scroll-snap-type:x mandatory!important}
 [data-tk-track][data-tk-mouse] {cursor:grab}
 [data-tk-track][data-tk-drag] {cursor:grabbing;user-select:none;scroll-behavior:auto!important}
-[data-tk-track][data-tk-no-touch],[data-tk-track][data-tk-snap] {touch-action:pan-y pinch-zoom!important}
+[data-tk-track][data-tk-no-touch],[data-tk-track][data-tk-manual-swipe] {touch-action:pan-y pinch-zoom!important}
 [data-tk-track][data-tk-hide] {scrollbar-width:none}
 [data-tk-track][data-tk-hide]::-webkit-scrollbar {display:none}
 [data-tk-dot] {padding:0;border:none;width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.35;cursor:pointer;margin:5px}
