@@ -31,19 +31,20 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 2. Open Image Hotspots → + Hotspot map. Pick the container or type a unique selector and refresh the image. A class targets every matching container. Click the full image in the panel to add pins, including areas cropped out in the canvas. Coordinates are percentages of the source image.
 3. Select a pin to set its title, caption, order and zoom. Zoom is relative to the original background size. At 1× a cropped image can still pan. The tour stops at image edges instead of centering a pin over empty space. Use Preview to test, and Overview to restore the initial crop.
 4. For another image on mobile, set the responsive background in Bricks first. Match the canvas width and TinkerKit viewport, refresh, and uncheck inheritance to edit an independent copy. Returning to inheritance discards the override. Leave pan on and provide navigation for pins outside the crop.
-5. Start on entry moves to the first pin. Autoplay starts on entry and loops while visible. Manual navigation pauses the tour. Reduced motion disables automatic starts and animated movement. Turn on Publish on Save and use TinkerKit Save.
+5. Start on entry moves to the first pin. Autoplay starts on entry and runs once. Manual navigation pauses the tour. Reduced motion disables automatic starts and animated movement. Turn on Publish on Save and use TinkerKit Save.
 
 Use **Hotspot appearance** per breakpoint for the two circle colors and diameters, outer opacity, optional numbers and GSAP pulse. The pulse stops offscreen and respects reduced motion. The 44px minimum touch target is independent of the drawn diameter. Use `--tk-caption-bg` for the caption and `.tk-hs-pin[aria-pressed="true"]` for the selected pin.
 
 ### Custom controls and text
 
-Swipes and previous/next controls include overview in both directions: previous from the first pin or next from the last pin returns to the original image, text and play button. From overview, previous opens the last pin and next opens the first. Autoplay cycles through pins only.
+Swipes and previous/next controls include overview in both directions: previous from the first pin or next from the last pin returns to the original image, text and play button. From overview, previous opens the last pin and next opens the first. Playback stops at overview after the last caption. Pins sit above the background but behind container content.
 
 On navigation, the heading and caption fade up and out in 200 ms. New lines immediately rise and fade in over 380 ms with a short stagger, without waiting for the pan. Autoplay starts counting down when both animations finish. Overview restores your original Bricks content. Reduced motion or zero move duration skips the effect.
 
 Use **Custom controls & text → Map ID** to connect Bricks elements. For a container selected with `#system` the suggested map ID is `system`. Save the map after confirming its ID. Use a unique container selector for each independently controlled tour.
 
 - No navigation buttons are generated. In Bricks, enter the attribute name and map ID separately on your own buttons. Use `data-hotspot-prev="system"`, `data-hotspot-next="system"` and `data-hotspot-overview="system"` for navigation.
+- With a standalone Play button, Previous and Next rise into view with the first caption and fade out on return to overview. Without Play they remain available in overview.
 - Use `data-hotspot-play="system"` for an overview-only start button. It fades up and out with the original text and returns on overview. Use `data-hotspot-toggle="system"` for a persistent play/pause control or `data-hotspot-pause="system"` to pause. Give autoplay tours a pause control. Style the playing state with `[data-hotspot-toggle][aria-pressed="true"]`. Play works even with autoplay disabled.
 - Inside the container, give a heading the CSS ID `system-title` and a span the CSS ID `system-caption`. No leading #. Use dedicated text elements. TinkerKit sets their plain text after the camera arrives, retains your styling, and restores the original content on overview. Missing fields still use the built-in caption.
 - Check **Show progress bar** to display playback progress. Choose Top or Bottom (default), color and height (1–12 px) per viewport. Manual navigation pauses the tour and clears the timer. Play starts at the first pin from overview or restarts the current pin’s countdown. Reduced motion suppresses the animated bar.

@@ -73,7 +73,7 @@
           '<div class="pair">'+color('color','Bar color',r.color)+
           num('thickness','Height (px)',r.thickness??2,1,12)+'</div>':''):'')+'</fieldset>'+
         '<h3>Custom controls &amp; text</h3>'+field('id','Map ID',map.id||suggest(map))+
-        '<div class="guide"><p>Play fades out with the overview text and returns in overview. Use toggle for a play/pause button that stays visible throughout the tour. Toggle has aria-pressed="true" while playing. Include a pause or toggle control for autoplay.</p>'+
+        '<div class="guide"><p>Play fades out with the overview text. Previous and Next enter with the first caption. Playback ends at overview and restores Play. Without Play, arrows stay visible. Use toggle for a persistent play/pause button with aria-pressed="true" while playing. Include a pause control for autoplay.</p>'+
         '<pre data-bindings>'+esc(bindings())+'</pre><p>Inside the container, assign these IDs to your heading and caption. Use the ID without # in Bricks. Each replaces its matching built-in text. Keep placeholders for the overview or leave them empty.</p></div>'+
         '<details class="guide"><summary>Background &amp; viewport guide</summary><p>Set one non-repeating background image in Bricks. Cover works best. Keep the attachment set to scroll. Place pins on the full image, even outside the current crop.</p><p>Change images in Bricks at each breakpoint. Turn off inheritance here to copy and adjust pins for that viewport. Preview uses the selected settings on the current canvas.</p></details>'+
         button('pin-delete','Delete map','danger');

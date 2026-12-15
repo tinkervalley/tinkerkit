@@ -1,4 +1,5 @@
-.tk-hs-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2;border-radius:inherit;color:white;font:normal 15px/1.45 system-ui,sans-serif}
+.tk-hs-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit;color:white;font:normal 15px/1.45 system-ui,sans-serif}
+.tk-hs-pins{position:absolute;inset:0;z-index:-1}
 .tk-hs-layer [hidden]{display:none!important}
 .tk-hs-layer .tk-hs-pin{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;cursor:pointer;pointer-events:auto;width:max(44px,var(--tk-pin-outer-size));height:max(44px,var(--tk-pin-outer-size));border-radius:50%;font:600 14px/1 system-ui}
 .tk-hs-pin:focus-visible{outline:3px solid #55beff;outline-offset:2px}
