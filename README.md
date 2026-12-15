@@ -33,7 +33,7 @@ In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a time
 4. For another image on mobile, set the responsive background in Bricks first. Match the canvas width and TinkerKit viewport, refresh, and uncheck inheritance to edit an independent copy. Returning to inheritance discards the override. Leave pan on and provide navigation for pins outside the crop.
 5. Start on entry moves to the first pin. Autoplay starts on entry and loops while visible. Manual navigation pauses the tour. Reduced motion disables automatic starts and animated movement. Turn on Publish on Save and use TinkerKit Save.
 
-Override `--tk-pin-color`, `--tk-pin-text` and `--tk-caption-bg` on the container to theme the pins and caption. Target `.tk-hs-pin[aria-pressed="true"]` for the selected pin.
+Use **Hotspot appearance** per breakpoint for the two circle colors and diameters, outer opacity, optional numbers and GSAP pulse. The pulse stops offscreen and respects reduced motion. The 44px minimum touch target is independent of the drawn diameter. Use `--tk-caption-bg` for the caption and `.tk-hs-pin[aria-pressed="true"]` for the selected pin.
 
 ### Custom controls and text
 
@@ -41,9 +41,10 @@ On navigation, the heading and caption slide up behind individual line masks. Ne
 
 Use **Custom controls & text → Map ID** to connect Bricks elements. For a container selected with `#system` the suggested map ID is `system`. Save the map after confirming its ID. Use a unique container selector for each independently controlled tour.
 
-- Add `data-hotspot-prev="system"` and `data-hotspot-next="system"` to your own previous and next buttons or icons. In Bricks, enter the attribute name and value separately. Turn off the built-in previous/next buttons for each relevant viewport.
+- No navigation buttons are generated. In Bricks, enter the attribute name and map ID separately on your own buttons. Use `data-hotspot-prev="system"`, `data-hotspot-next="system"` and `data-hotspot-overview="system"` for navigation.
+- Use `data-hotspot-toggle="system"` for one play/pause control, or separate `data-hotspot-play="system"` and `data-hotspot-pause="system"`. Give autoplay tours a pause control. Style the playing state with `[data-hotspot-toggle][aria-pressed="true"]`. Play works even with autoplay disabled.
 - Inside the container, give a heading the CSS ID `system-title` and a span the CSS ID `system-caption`. No leading #. Use dedicated text elements. TinkerKit sets their plain text after the camera arrives, retains your styling, and restores the original content on overview. Missing fields still use the built-in caption.
-- With **Autoplay on entry** enabled, check **Show timer along bottom edge**. Choose the color and height (1–12 px). It fills over the caption time, not the pan duration. Manual navigation stops autoplay and clears the bar; Play restarts the tour. Reduced motion suppresses the animated bar.
+- Check **Show timer along bottom edge** to display playback progress. Choose the color and height (1–12 px). Manual navigation pauses the tour and clears the timer. Play starts at the first pin from overview or restarts the current pin’s countdown. Reduced motion suppresses the animated bar.
 
 ## Build a mobile menu
 

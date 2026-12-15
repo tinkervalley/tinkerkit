@@ -77,8 +77,7 @@
     const card=add(rail,'div','card');
     card.setAttribute('aria-live','polite');card.hidden=true;
     const title=add(card,'strong','title'),copy=add(card,'div','copy');
-    const nav=add(layer,'div','nav');
-    const bar=r.autoplay&&r.progress?add(layer,'div','progress'):null;
+    const bar=r.progress?add(layer,'div','progress'):null;
     if(bar){
       bar.style.backgroundColor=r.color||'#ffffff';
       bar.style.height=(r.thickness||2)+'px';
@@ -112,50 +111,75 @@
       }
       return splits.flatMap(split=>split.lines);
     }
-    function button(parent,cls,label,text,fn){
-      const node=add(parent,'button',cls,text);
-      node.type='button';node.setAttribute('aria-label',label);
-      on(node,'click',e=>{e.preventDefault();e.stopPropagation();fn();});
-      return node;
-    }
     const points=r.points;
-    const pins=points.map((p,i)=>button(layer,'pin',p.title||'Point '+(i+1),i+1,()=>manual(i===index?-1:i)));
-    if(r.buttons){
-      button(nav,'prev','Previous hotspot','←',()=>step(-1));
-      button(nav,'next','Next hotspot','→',()=>step(1));
+    const cleanups=[],toggles=[];
+    function bind(node,label,activate){
+      on(node,'click',e=>{e.preventDefault();e.stopPropagation();activate();});
+      if(node.matches('button,a[href],input'))return;
+      for(const [attr,value] of [['role','button'],['tabindex','0'],['aria-label',label]]){
+        if(node.hasAttribute(attr))continue;
+        node.setAttribute(attr,value);
+        cleanups.push(()=>node.removeAttribute(attr));
+      }
+      on(node,'keydown',e=>{
+        if(['Enter',' '].includes(e.key)){e.preventDefault();activate();}
+      });
     }
-    const cleanups=[];
-    for(const [key,dir] of [['prev',-1],['next',1]]){
+    for(const [key,prop] of [['innerColor','color'],['outerColor','outer'],['numberColor','text']]){
+      if(r[key])layer.style.setProperty('--tk-pin-'+prop,r[key]);
+    }
+    layer.style.setProperty('--tk-pin-inner-size',(r.innerSize??36)+'px');
+    layer.style.setProperty('--tk-pin-outer-size',(r.outerSize??48)+'px');
+    layer.style.setProperty('--tk-pin-opacity',String((r.outerOpacity??32)/100));
+    const rings=[];
+    const pins=points.map((p,i)=>{
+      const pin=add(layer,'span','pin');
+      bind(pin,p.title||'Point '+(i+1),()=>manual(i===index?-1:i));
+      rings.push(add(pin,'span','ring'));
+      add(pin,'span','dot',r.numbers===false?'':i+1);
+      return pin;
+    });
+    let pulse;
+    function syncPulse(){
+      if(!r.pulse)return;
+      if(reduced.matches){
+        pulse?.revert();pulse=null;
+      }else if(visible){
+        pulse??=gsap.to(rings,{scale:1.28,duration:1.1,repeat:-1,yoyo:true,ease:'sine.inOut'});
+        pulse.resume();
+      }else pulse?.pause();
+    }
+    on(reduced,'change',syncPulse);
+    function playback(value){
+      if(value===playing)return;
+      entered=true;playing=value;syncPlay();
+      if(playing&&index<0)go(0);
+      else if(playing)schedule();
+    }
+    const actions={
+      prev:['Previous hotspot',()=>step(-1)],next:['Next hotspot',()=>step(1)],
+      play:['Play tour',()=>playback(true)],pause:['Pause tour',()=>playback(false)],
+      toggle:['Play or pause tour',()=>playback(!playing)],overview:['Return to overview',()=>manual(-1)]
+    };
+    for(const [key,[label,activate]] of Object.entries(actions)){
       for(const node of document.querySelectorAll('[data-hotspot-'+key+'="'+CSS.escape(id)+'"]')){
         if(!el.contains(node)&&document.querySelector('[data-tk-hotspot="'+CSS.escape(id)+'"]'))continue;
-        on(node,'click',e=>{e.preventDefault();step(dir);});
-        if(!node.matches('button,a[href],input')){
-          for(const [attr,value] of [['role','button'],['tabindex','0'],['aria-label',dir<0?'Previous hotspot':'Next hotspot']]){
-            if(node.hasAttribute(attr))continue;
-            node.setAttribute(attr,value);
-            cleanups.push(()=>node.removeAttribute(attr));
-          }
-          on(node,'keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();step(dir);}});
+        bind(node,label,activate);
+        if(key==='toggle'){
+          const old=node.getAttribute('aria-pressed');
+          toggles.push(node);
+          cleanups.push(()=>old===null?node.removeAttribute('aria-pressed'):node.setAttribute('aria-pressed',old));
         }
       }
     }
     layer.dataset.tkHotspot=id;
-    const overview=button(nav,'reset','Return to overview','×',()=>manual(-1));
-    overview.hidden=true;
-    const play=r.autoplay?button(nav,'play','Play tour','Play',()=>{
-      playing=!playing;syncPlay();
-      if(playing){entered=true;go((index+1)%points.length);}
-    }):null;
     function cancelTimer(){
       timer?.kill();timer=null;
       if(bar)gsap.set(bar,{scaleX:0});
     }
     function syncPlay(){
       cancelTimer();
-      if(play){
-        play.textContent=playing?'Pause':'Play';
-        play.setAttribute('aria-label',playing?'Pause tour':'Play tour');
-      }
+      for(const toggle of toggles)toggle.setAttribute('aria-pressed',String(playing));
     }
     function schedule(){
       cancelTimer();
@@ -202,7 +226,6 @@
     function go(i,animate=true){
       cancelTimer();tween?.kill();textTween?.kill();
       index=i;
-      overview.hidden=i<0;
       pins.forEach((node,k)=>node.setAttribute('aria-pressed',String(i===k)));
       const dest=i<0||!r.pan?box.base:focus(box,points[i]);
       if(!animate||!r.duration||reduced.matches){
@@ -226,7 +249,7 @@
     }
     if(r.swipe){
       on(el,'touchstart',e=>{
-        start=e.touches.length===1&&!e.target.closest('button,a,input,textarea,select,[contenteditable],[data-hotspot-next],[data-hotspot-prev]')?e.touches[0]:null;
+        start=e.touches.length===1&&!e.target.closest('button,a,input,textarea,select,[contenteditable],[role=button]')?e.touches[0]:null;
       },{passive:true});
       on(el,'touchcancel',()=>{start=null;});
       on(el,'touchend',e=>{
@@ -244,6 +267,7 @@
     }
     const observer=new IntersectionObserver(([entry])=>{
       visible=entry.isIntersecting;
+      syncPulse();
       if(!visible){cancelTimer();return;}
       if(!entered){
         entered=true;
@@ -255,7 +279,7 @@
     go(-1,false);
     if(preview>=0&&points[preview])manual(preview);
     return {el,layout,select:manual,stop(){
-      observer.disconnect();controller.abort();cancelTimer();
+      observer.disconnect();controller.abort();cancelTimer();pulse?.kill();
       tween?.kill();clearText();
       cleanups.forEach(fn=>fn());heading?.restore();caption?.restore();
       layer.remove();restore();

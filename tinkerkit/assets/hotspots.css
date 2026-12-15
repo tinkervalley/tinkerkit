@@ -1,12 +1,14 @@
 .tk-hs-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2;border-radius:inherit;color:white;font:normal 15px/1.45 system-ui,sans-serif}
 .tk-hs-layer [hidden]{display:none!important}
-.tk-hs-layer button{pointer-events:auto;cursor:pointer;display:grid;place-items:center;background:#161b21ed;color:white;border:1px solid #ffffff50;min-width:40px;height:40px;padding:0 12px;border-radius:24px;font:600 14px/1 system-ui}
-.tk-hs-layer button:focus-visible{outline:3px solid #55beff;outline-offset:2px}
-.tk-hs-layer .tk-hs-pin{position:absolute;transform:translate(-50%,-50%);width:36px;min-width:36px;height:36px;padding:0;background:var(--tk-pin-color,#fff);color:var(--tk-pin-text,#121820);box-shadow:0 0 0 6px #ffffff50,0 2px 14px #0004}
-.tk-hs-layer .tk-hs-pin[aria-pressed=true]{background:var(--tk-pin-text,#121820);color:var(--tk-pin-color,#fff);z-index:1}
-.tk-hs-rail{position:absolute;bottom:62px;left:14px;right:14px;display:grid;justify-items:start;z-index:2}
+.tk-hs-layer .tk-hs-pin{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;cursor:pointer;pointer-events:auto;width:max(44px,var(--tk-pin-outer-size));height:max(44px,var(--tk-pin-outer-size));border-radius:50%;font:600 14px/1 system-ui}
+.tk-hs-pin:focus-visible{outline:3px solid #55beff;outline-offset:2px}
+.tk-hs-pin[aria-pressed=true]{z-index:1}
+.tk-hs-ring,.tk-hs-dot{grid-area:1/1;border-radius:50%;pointer-events:none}
+.tk-hs-ring{background:var(--tk-pin-outer,#fff);width:var(--tk-pin-outer-size);height:var(--tk-pin-outer-size);opacity:var(--tk-pin-opacity)}
+.tk-hs-dot{position:relative;display:grid;place-items:center;background:var(--tk-pin-color,#fff);color:var(--tk-pin-text,#121820);width:var(--tk-pin-inner-size);height:var(--tk-pin-inner-size)}
+.tk-hs-pin[aria-pressed=true] .tk-hs-dot{outline:1px solid var(--tk-pin-color,#fff);outline-offset:2px}
+.tk-hs-rail{position:absolute;bottom:14px;left:14px;right:14px;display:grid;justify-items:start;z-index:2}
 .tk-hs-rail.tk-hs-top{top:14px;bottom:auto}
-.tk-hs-nav{position:absolute;bottom:14px;left:14px;display:flex;gap:5px;flex-wrap:wrap;z-index:3}
 .tk-hs-card{background:var(--tk-caption-bg,#111820ed);border-radius:10px;padding:13px 16px;max-width:min(100%,340px);overflow-wrap:anywhere;max-height:min(var(--tk-caption-height,160px),var(--tk-hs-room));overflow:auto;pointer-events:auto;box-sizing:border-box}
 .tk-hs-copy{white-space:pre-line}
 .tk-hs-title{font-weight:650}

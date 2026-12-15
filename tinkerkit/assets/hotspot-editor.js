@@ -15,7 +15,8 @@
     }
     function bindings(){
       const id=map.id||suggest(map);
-      return 'data-hotspot-prev="'+id+'"\ndata-hotspot-next="'+id+'"\n\n<h3 id="'+id+'-title"></h3>\n<span id="'+id+'-caption"></span>';
+      return ['prev','next','play','pause','toggle','overview'].map(k=>'data-hotspot-'+k+'="'+id+'"').join('\n')+
+        '\n\n<h3 id="'+id+'-title"></h3>\n<span id="'+id+'-caption"></span>';
     }
     let map,bp='desktop',selected=-1,live=false;
     const rule=()=>keys.slice(0,keys.indexOf(bp)+1).reverse().map(k=>map.rules[k]).find(Boolean);
@@ -23,6 +24,7 @@
     const field=(key,label,v)=>'<label>'+label+'<input data-pin="'+key+'" value="'+esc(v)+'"></label>';
     const num=(key,label,v,min,max)=>'<label>'+label+'<input type="number" step="any" min="'+min+'" max="'+max+'" data-pin="'+key+'" value="'+v+'"></label>';
     const check=(key,label,v)=>'<label class="check"><input type="checkbox" data-pin="'+key+'" '+(v?'checked':'')+'>'+label+'</label>';
+    const color=(key,label,v)=>'<label>'+label+'<input type="color" data-pin="'+key+'" value="'+esc(v||'#ffffff')+'"></label>';
     function target(){
       const frame=canvas();
       if(!frame||!api())throw Error('Reload Bricks to load the hotspot tools.');
@@ -57,14 +59,20 @@
           '<div class="pair">'+num('x','X (%)',p.x,0,100)+num('y','Y (%)',p.y,0,100)+'</div>'+
           (r.pan?num('zoom','Zoom (1–6×)',p.zoom,1,6):'')+
           button('pin-up','↑ Earlier')+button('pin-down','↓ Later')+button('pin-remove','Remove','danger')+'</div>':'')+
+        '<h3>Hotspot appearance</h3>'+
+        '<div class="pair">'+color('innerColor','Inner circle',r.innerColor)+num('innerSize','Diameter (px)',r.innerSize??36,2,160)+
+        color('outerColor','Outer circle',r.outerColor)+num('outerSize','Diameter (px)',r.outerSize??48,2,240)+'</div>'+
+        num('outerOpacity','Outer opacity (%)',r.outerOpacity??32,0,100)+
+        check('numbers','Show numbers',r.numbers!==false)+(r.numbers===false?'':color('numberColor','Number color',r.numberColor||'#121820'))+
+        check('pulse','Pulse outer circle with GSAP',r.pulse)+
         '<h3>Tour</h3>'+check('pan','Pan and zoom to selected pin',r.pan)+check('enter','Start on entering the viewport',r.enter)+
-        check('buttons','Built-in previous / next buttons',r.buttons)+check('swipe','Swipe to navigate',r.swipe)+check('autoplay','Autoplay on entry',r.autoplay)+
+        check('swipe','Swipe to navigate',r.swipe)+check('autoplay','Autoplay on entry',r.autoplay)+
         (r.pan?num('duration','Move duration (seconds)',r.duration,0,10):'')+
-        (r.autoplay?num('hold','Caption time (seconds)',r.hold,1,120)+check('progress','Show timer along bottom edge',r.progress)+
-          (r.progress?'<div class="pair"><label>Bar color<input type="color" data-pin="color" value="'+esc(r.color||'#ffffff')+'"></label>'+
-          num('thickness','Height (px)',r.thickness??2,1,12)+'</div>':''):''):'')+'</fieldset>'+
+        num('hold','Caption time (seconds)',r.hold,1,120)+check('progress','Show timer along bottom edge',r.progress)+
+        (r.progress?'<div class="pair">'+color('color','Bar color',r.color)+
+          num('thickness','Height (px)',r.thickness??2,1,12)+'</div>':''):'')+'</fieldset>'+
         '<h3>Custom controls &amp; text</h3>'+field('id','Map ID',map.id||suggest(map))+
-        '<div class="guide"><p>Give your own icons or buttons these attributes. Turn off the built-in arrows above to use only yours.</p>'+
+        '<div class="guide"><p>Add one attribute per Bricks control. Use play and pause separately or toggle for a single button. Toggle has aria-pressed="true" while playing. Overview returns to the original crop. Include a pause control for autoplay.</p>'+
         '<pre data-bindings>'+esc(bindings())+'</pre><p>Inside the container, assign these IDs to your heading and caption. Use the ID without # in Bricks. Each replaces its matching built-in text. Keep placeholders for the overview or leave them empty.</p></div>'+
         '<details class="guide"><summary>Background &amp; viewport guide</summary><p>Set one non-repeating background image in Bricks. Cover works best. Keep the attachment set to scroll. Place pins on the full image, even outside the current crop.</p><p>Change images in Bricks at each breakpoint. Turn off inheritance here to copy and adjust pins for that viewport. Preview uses the selected settings on the current canvas.</p></details>'+
         button('pin-delete','Delete map','danger');
@@ -127,7 +135,7 @@
       stop();bp='desktop';selected=-1;
       if(op==='new'){
         map={name:'Hotspot map '+(maps().length+1),selector:'',published:false,rules:{desktop:{
-          enabled:true,pan:true,enter:false,buttons:true,swipe:true,autoplay:false,duration:1,hold:4,points:[]}}};
+          enabled:true,pan:true,enter:false,swipe:true,autoplay:false,duration:1,hold:4,points:[]}}};
         maps().push(map);mark();
       }else if(op==='edit')map=maps()[n];
       else {
@@ -157,7 +165,7 @@
         if(k==='selector'&&!map.id)app.querySelector('[data-pin=id]').value=suggest(map);
         app.querySelector('[data-bindings]').textContent=bindings();
       }
-      if(['enabled','pan','inherit','autoplay','progress'].includes(k))render();
+      if(['enabled','pan','inherit','numbers','progress'].includes(k))render();
       if(k==='x'||k==='y'){
         const pin=app.querySelector('.pin-map button[aria-pressed=true]');
         if(pin)pin.style[k==='x'?'left':'top']=v+'%';
@@ -185,7 +193,10 @@
         try{document.querySelector(s);}catch{throw Error('Invalid hotspot selector for '+m.name+'.');}
         seen.add(s);
         for(const r of Object.values(m.rules)){
-          if(r.thickness!=null&&(!Number.isInteger(r.thickness)||r.thickness<1||r.thickness>12))throw Error('Use a whole pixel height from 1 to 12 for '+m.name+'.');
+          for(const [key,min,max] of [['thickness',1,12],['innerSize',2,160],['outerSize',2,240],['outerOpacity',0,100]]){
+            if(r[key]!=null&&(!Number.isInteger(r[key])||r[key]<min||r[key]>max))throw Error('Check '+key+' for '+m.name+' ('+min+'–'+max+').');
+          }
+          if((r.outerSize??48)<(r.innerSize??36))throw Error('Outer diameter must be at least the inner diameter for '+m.name+'.');
           if(r.duration<0||r.duration>10||r.hold<1||r.hold>120)throw Error('Check tour timings for '+m.name+'.');
           for(const p of r.points)if(p.x<0||p.x>100||p.y<0||p.y>100||p.zoom<1||p.zoom>6)throw Error('Check hotspot coordinates and zoom for '+m.name+'.');
         }

@@ -19,11 +19,19 @@ function clean_hotspots( $maps ) {
 			$r = $map['rules'][$bp];
 			if ( ! is_array( $r['points'] ?? null ) ) return false;
 			$rule = array( 'points' => array() );
-			$rule['color'] = $r['color'] ?? '#ffffff';
-			$rule['thickness'] = $r['thickness'] ?? 2;
-			if ( ! is_string( $rule['color'] ) || ! preg_match( '/^#[0-9a-fA-F]{6}$/D', $rule['color'] ) ) return false;
-			if ( ! is_int( $rule['thickness'] ) || $rule['thickness'] < 1 || $rule['thickness'] > 12 ) return false;
-			foreach ( array( 'enabled', 'pan', 'enter', 'autoplay', 'swipe', 'buttons', 'progress' ) as $flag ) {
+			foreach ( array( 'color', 'innerColor', 'outerColor', 'numberColor' ) as $field ) {
+				if ( ! isset( $r[$field] ) ) continue;
+				if ( ! is_string( $r[$field] ) || ! preg_match( '/^#[0-9a-fA-F]{6}$/D', $r[$field] ) ) return false;
+				$rule[$field] = $r[$field];
+			}
+			foreach ( array( 'thickness' => array(1,12,2), 'innerSize' => array(2,160,36), 'outerSize' => array(2,240,48), 'outerOpacity' => array(0,100,32) ) as $field => $range ) {
+				$value = $r[$field] ?? $range[2];
+				if ( ! is_int( $value ) || $value < $range[0] || $value > $range[1] ) return false;
+				$rule[$field] = $value;
+			}
+			if ( $rule['outerSize'] < $rule['innerSize'] ) return false;
+			$rule['numbers'] = ! isset( $r['numbers'] ) || ! empty( $r['numbers'] );
+			foreach ( array( 'enabled', 'pan', 'enter', 'autoplay', 'swipe', 'pulse', 'progress' ) as $flag ) {
 				$rule[$flag] = ! empty( $r[$flag] );
 			}
 			foreach ( array( 'duration' => array( 0, 10 ), 'hold' => array( 1, 120 ) ) as $field => $range ) {
