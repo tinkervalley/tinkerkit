@@ -382,7 +382,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.2.3</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.2.4</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }

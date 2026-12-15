@@ -4,10 +4,6 @@
   const order = ['desktop','tablet','landscape','portrait'];
   const pixels = value => parseFloat(value) || 0;
   const active = new Map();
-  // iPadOS may use a desktop Mac user agent. Keep native panning and
-  // CSS snap together on iOS, even if WebKit cancels the pointer stream.
-  const nativeTouch=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
   let configs = [], frame, observer;
   const points = (element, cards, rtl, start) => {
     const box = element.getBoundingClientRect();
@@ -64,7 +60,7 @@
       attr(el,'data-tk-fixed');
     }
     if(rule.snap)attr(el,'data-tk-snap');
-    const manualSwipe=rule.touch && rule.snap && !nativeTouch;
+    const manualSwipe=rule.touch && rule.snap && rule.jsSwipe===true;
     if(manualSwipe)attr(el,'data-tk-manual-swipe');
     if(!rule.bar)attr(el,'data-tk-hide');
     if(!rule.touch)attr(el,'data-tk-no-touch');

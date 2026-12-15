@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.2.3
+ * Version: 0.2.4
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.2.3';
+const VERSION = '0.2.4';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -49,6 +49,7 @@ function clean_sliders( $rows ) {
 			$count = $r['count'] ?? 0;
 			if ( ! is_numeric( $count ) || $count < 1 || $count > 100 ) return false;
 			$rules[$key] = array( 'edge' => $r['edge'], 'count' => (float) $count );
+			$rules[$key]['jsSwipe'] = true === ( $r['jsSwipe'] ?? false );
 			foreach ( array( 'enabled','auto','snap','mouse','touch','bar','dots' ) as $flag ) {
 				$rules[$key][$flag] = ! empty( $r[$flag] );
 			}

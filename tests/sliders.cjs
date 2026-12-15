@@ -31,7 +31,7 @@ const base='tinkerkit/assets/';
     near(m.x,24);near(m.peek,0.2);near(m.left,0);near(m.right,400);near(m.doc,400);
     assert.deepEqual(m.heights,[150,150,150,150]);
     assert.equal(await page.locator('[data-tk-dot]').count(),4);
-    if(safari){
+    {
       // A native scroll can cancel the pointer stream. JS must never take over the rail.
       const state=await page.evaluate(()=>{
         const el=document.querySelector('main');
@@ -48,6 +48,8 @@ const base='tinkerkit/assets/';
       assert.match(state.action,/pan-x|auto|manipulation/);
       assert.equal(state.snap,'x mandatory');
       assert.equal(state.stop,'always');
+    }
+    if(safari){
       await page.getByText('Next').click();
       await page.waitForFunction(()=>Math.abs(document.querySelector('main').scrollLeft-296)<1);
       await page.waitForTimeout(400);
@@ -69,6 +71,15 @@ const base='tinkerkit/assets/';
     near((await metrics()).offset,0);
     const cdp=await page.context().newCDPSession(page);
     const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:60}]:[]});
+    await touch('touchStart',300);
+    for(const x of [265,220,160,90])await touch('touchMove',x);
+    await touch('touchEnd');
+    await page.waitForTimeout(900);
+    near((await metrics()).offset,296);
+    await page.locator('main').press('Home');
+    settings.rules.portrait.jsSwipe=true;
+    await page.evaluate(s=>window.TVKitSliders.apply([s]),settings);
+    assert.equal(await page.locator('[data-tk-manual-swipe]').count(),1);
     await page.emulateMedia({reducedMotion:'no-preference'});
     for(const dir of [1,-1]){
       await touch('touchStart',200);

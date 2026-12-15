@@ -46,6 +46,10 @@ $slider = array('id'=>'products','name'=>'Products','selector'=>'.cards','publis
 	'portrait'=>array('enabled'=>true,'count'=>1.2,'edge'=>'both','snap'=>true)));
 $result = TinkerValley\Kit\clean_sliders( array($slider) );
 check_value( $result[0]['rules']['portrait']['count'], 1.2 );
+check_value( $result[0]['rules']['portrait']['jsSwipe'], false );
+$slider['rules']['portrait']['jsSwipe'] = true;
+$result = TinkerValley\Kit\clean_sliders( array($slider) );
+check_value( $result[0]['rules']['portrait']['jsSwipe'], true );
 check_value( isset($result[0]['rules']['tablet']), false );
 check_value( TinkerValley\Kit\clean_sliders( array($slider,$slider) ), false );
 $slider['rules']['desktop']['count'] = 0;
