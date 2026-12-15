@@ -41,6 +41,30 @@ const base='tinkerkit/assets/';
     near((await metrics()).offset,0);
     const cdp=await page.context().newCDPSession(page);
     const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:60}]:[]});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    for(const dir of [1,-1]){
+      await touch('touchStart',200);
+      for(const dx of [15,35,60,80])await touch('touchMove',200-dir*dx);
+      const release=(await metrics()).offset;
+      assert.ok(release>50 && release<246);
+      await page.evaluate(()=>{
+        const track=document.querySelector('main');
+        window.samples=[track.scrollLeft];
+        track.onpointerup=()=>{
+          const sample=()=>{
+            window.samples.push(track.scrollLeft);
+            if(window.samples.length<60)requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        };
+      });
+      await touch('touchEnd');
+      await page.waitForFunction(()=>window.samples.length===60);
+      const samples=await page.evaluate(()=>window.samples);
+      assert.ok(samples.every((x,i)=>!i || dir*(x-samples[i-1])>=-1),samples.join(','));
+      near(samples.at(-1),dir===1?296:0);
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
     await touch('touchStart',370);
     for(const x of [330,260,150,80,15])await touch('touchMove',x);
     await touch('touchEnd');await page.waitForTimeout(800);

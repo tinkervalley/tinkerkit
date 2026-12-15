@@ -75,8 +75,27 @@
     const dots=rule.dots?controls('dots'):[];
     let stops, buttons=[], lastIndex=-1, scrollFrame, drag, suppress=false;
     const position=()=>Math.abs(el.scrollLeft);
+    let settleFrame;
+    const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function settle(target) {
+      // Keep native snap disabled until we arrive, or it snaps back before the glide.
+      cancelAnimationFrame(settleFrame);
+      const from=position(), distance=target-from, startTime=performance.now();
+      const duration=reduced() || Math.abs(distance)<1 ? 0 : 260;
+      function tick(now) {
+        const t=duration?Math.min(1,Math.max(0,(now-startTime)/duration)):1;
+        el.scrollLeft=sign*(target-distance*(1-t)**3);
+        if(t<1)settleFrame=requestAnimationFrame(tick);
+        else {
+          settleFrame=undefined;
+          delete el.dataset.tkDrag;
+        }
+      }
+      tick(startTime);
+    }
     function go(x) {
-      el.scrollTo({left:sign*x,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      if(settleFrame!==undefined)return settle(x);
+      el.scrollTo({left:sign*x,behavior:reduced()?'instant':'smooth'});
     }
     function move(dir) {
       const x=position();
@@ -139,6 +158,10 @@
         if(!suppress&&Math.abs(dx)<6)return;
         if(!suppress) {
           if(Math.abs(e.clientY-drag.y)>Math.abs(dx)){drag=null;return;}
+          if(settleFrame!==undefined){
+            cancelAnimationFrame(settleFrame);
+            settleFrame=undefined;
+          }
           el.setPointerCapture(e.pointerId);
           el.dataset.tkDrag='';suppress=true;
         }
@@ -152,13 +175,12 @@
         drag=null;
         if(!suppress)return;
         const delta=position()-stops[index];
-        delete el.dataset.tkDrag;
         if(rule.snap){
           const direction=Math.sign(delta);
           const adjacent=stops[index+direction]??stops[index];
           const threshold=Math.min(25,Math.abs(adjacent-stops[index])/3);
-          go(e.type==='pointerup' && Math.abs(delta)>threshold?adjacent:stops[index]);
-        }
+          settle(e.type==='pointerup' && Math.abs(delta)>threshold?adjacent:stops[index]);
+        }else delete el.dataset.tkDrag;
         setTimeout(()=>{suppress=false;},0);
       };
       on(window,'pointerup',finish);on(window,'pointercancel',finish);
@@ -167,6 +189,7 @@
     measure();
     active.set(el,()=>{
       events.abort();cancelAnimationFrame(scrollFrame);
+      cancelAnimationFrame(settleFrame);
       delete el.dataset.tkDrag;
       buttons.forEach(b=>b.remove());
       cards.forEach((card,i)=>prior[i]===null?card.removeAttribute('data-slide-active'):card.setAttribute('data-slide-active',prior[i]));
