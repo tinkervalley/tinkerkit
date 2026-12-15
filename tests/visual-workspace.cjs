@@ -290,41 +290,46 @@ const base='tinkerkit/';
     assert.equal(await page.evaluate(()=>window.saved.items[0].folder),'Global');
     await act('home');await act('menus');await act('checkMenu');
     await launcher.click();await launcher.click();
-    assert.match(await page.locator('#menu-report').textContent(),/Missing opener/);
-    await act('generate');
-    assert.equal(await page.locator('.row').count(),5);
-    assert.equal(await page.locator('.row').filter({hasText:'Main menu'}).count(),1);
-    await act('save');
-    const generated=await page.evaluate(()=>window.saved.items.slice(0,2));
-    assert.ok(generated.every(i=>i.status==='draft'));
-    const flyout=await browser.newPage();
-    flyout.on('pageerror',e=>errors.push(e.message));
-    const html=`<style>section{position:fixed;right:-100%;visibility:hidden}aside{visibility:hidden;opacity:0}</style>
-      <button data-menu-open="tk-7-root">Menu</button><aside data-menu-overlay="tk-7-root"></aside>
-      <section data-menu="tk-7-root"><button data-menu-close="tk-7-root">Close</button>
-      <button class="gsap-menu-item" data-menu-open="tk-7-submenu-12">Products</button></section>
-      <section data-menu="tk-7-submenu-12"><button data-menu-close="tk-7-submenu-12">Back</button>
-      <a class="gsap-menu-item" href="/doors">Doors</a></section>`;
+    assert.match(await page.locator('#menu-report').textContent(),/No panels/);
+    const html=`<style>
+      @media(max-width:991px){[data-menu-panel]:not([data-tk-shown]){display:none}}
+      @media(min-width:992px){[data-menu-panel]:not([data-menu-root="1"]):not([data-tk-shown]){display:none}}
+      </style><button data-menu-open="root">Menu</button>
+      <section data-menu-panel="root" data-menu-root="1"><button data-menu-open="12">Products</button></section>
+      <section data-menu-panel="12"><button data-menu-back>Back</button><button data-menu-open="13">Doors</button></section>
+      <section data-menu-panel="13"><button data-menu-back>Up</button><button data-menu-close>Close</button></section>`;
     await frame.setContent(html);
     await act('home');await act('menus');await act('checkMenu');
-    assert.match(await page.locator('#menu-report').textContent(),/2 panels connected/);
+    assert.match(await page.locator('#menu-report').textContent(),/3 panels connected/);
+    await page.locator('#menu-preview').selectOption('12');
+    await act('previewMenu');
+    assert(await frame.locator('[data-menu-panel="12"]').isVisible());
+    await page.locator('[data-set="desktop"][data-setting="enabled"]').uncheck();
+    await act('generate');
+    assert(!await frame.locator('[data-menu-panel="12"]').isVisible());
+    await act('save');
+    await act('home');await act('menus');
+    await page.locator('[data-set="desktop"][data-setting="enabled"]').check();
+    await page.locator('[data-set="mobile"][data-setting="enabled"]').uncheck();
+    await act('generate');await act('save');
+    const generated=await page.evaluate(()=>window.saved.items.filter(i=>i.config.menuRole));
+    assert.equal(generated.length,9);
+    assert.ok(generated.every(i=>i.status==='draft'));
+    assert.equal(new Set(generated.map(i=>i.folder)).size,2);
+    const flyout=await browser.newPage({viewport:{width:390,height:800}});
+    flyout.on('pageerror',e=>errors.push(e.message));
     await flyout.setContent(html);
     await flyout.evaluate(items=>window.TVGSAP_CONFIG=items.map(i=>({...i.config,id:i.id})),generated);
     for(const file of ['vendor/gsap/gsap.min.js','assets/runtime.js'])await flyout.addScriptTag({path:base+file});
-    for(const [label,expected] of [['Menu',[1,1,0]],['Products',[1,1,1]],['Back',[1,1,0]],['Close',[0,0,0]]]) {
-      await flyout.getByText(label,{exact:true}).dispatchEvent('click');
-      await flyout.waitForTimeout(1000);
-      assert.deepEqual(await flyout.locator('aside,section').evaluateAll(nodes=>nodes.map(n=>Number(getComputedStyle(n).visibility==='visible'))),expected);
+    for(const [label,expected] of [['Menu','root'],['Products','12'],['Doors','13'],['Up','12'],['Back','root'],['Products','12'],['Doors','13'],['Close',null],['Menu','root'],['Products','12']]){
+      await flyout.getByText(label,{exact:true}).click();
+      assert.equal(await flyout.locator('body').getAttribute('data-menu-active'),expected);
     }
-    await frame.setContent('<button data-mega-open="12">Products</button><div data-mega-panel="12" style="display:none">Panel</div>');
-    await act('home');await act('mega');await act('checkMega');
-    assert.match(await page.locator('#menu-report').textContent(),/1 panels connected/);
-    await act('previewMega');
-    assert(await frame.locator('[data-mega-panel]').isVisible());
-    await act('generateMega');
-    assert(!await frame.locator('[data-mega-panel]').isVisible());
-    await act('save');
-    assert.deepEqual(await page.evaluate(()=>window.saved.items.filter(i=>i.folder==='Mega Menu').map(i=>i.config.megaRole)),['open','close','switch','backdrop']);
+    await flyout.setViewportSize({width:992,height:800});
+    await flyout.waitForFunction(()=>!document.querySelector('[data-tk-shown]'));
+    assert(await flyout.locator('[data-menu-root]').isVisible());
+    await flyout.getByText('Products',{exact:true}).click();
+    assert.equal(await flyout.locator('body').getAttribute('data-menu-active'),'12');
     const nav=await browser.newPage();
     nav.on('pageerror',e=>errors.push(e.message));
     await nav.setContent(`<button data-target-menu="products">Products</button>

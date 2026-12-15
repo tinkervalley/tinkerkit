@@ -40,6 +40,7 @@ $levels = query('tv_bmh_hierarchies_7');
 check_value( array_column( $levels, 'key' ), array('root','submenu-12','submenu-13') );
 $bricks_loop_query = array( (object) array('is_looping'=>true,'loop_object'=>$levels[1]) );
 $rows = query('tv_bmh_current_hierarchy_items');
+check_value( query( 'tvkit_mega_headings' )[0]->heading, 'Windows' );
 check_value( array_column( $rows,'id' ), array(13,15) );
 $bricks_loop_query[] = (object) array('is_looping'=>true,'loop_object'=>$rows[0]);
 check_value( Menus::render_content('{bmh_hierarchy_key}/{bmh_id}/{bmh_has_children}',null), 'submenu-12/13/1' );

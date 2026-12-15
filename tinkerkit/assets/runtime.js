@@ -400,10 +400,8 @@
   }
 
   // Build on demand: an inactive close or switch draft must never set initial styles.
-  function registerMega(entries) {
-    const roles = new Map(entries.map(c=>[c.megaRole,c]));
-    const open = roles.get('open');
-    if (!open) return;
+  function registerMenus(entries) {
+    if (!entries.length) return;
     const media = gsap.matchMedia();
     mediaContexts.push(media);
     media.add({
@@ -411,13 +409,18 @@
       tabletDown:'(max-width: 991px)',mobileLandscape:'(min-width: 478px) and (max-width: 767px)',
       mobileDown:'(max-width: 767px)',mobilePortrait:'(max-width: 477px)',reduced:'(prefers-reduced-motion: reduce)'
     }, ({conditions})=>{
-      if (!conditionMatches(open.condition,conditions)) return;
-      const buttons = triggerElements(open).filter(b=>b.dataset.megaOpen);
-      const panels = new Map(safeQuery(document,'[data-mega-panel]').map(p=>[p.dataset.megaPanel,p]));
-      const backdrop = document.querySelector('[data-mega-backdrop]');
+      const mobile=!conditions.desktop;
+      const set=mobile?'mobile':'desktop';
+      const roles=new Map(entries.filter(c=>c.menuSet===set).map(c=>[c.menuRole,c]));
+      const open=roles.get('open');
+      if(!open)return;
+      const selector=mobile?'[data-menu-panel]':'[data-menu-panel]:not([data-menu-root="1"])';
+      const buttons = triggerElements(open).filter(b=>b.dataset.menuOpen);
+      const panels = new Map(safeQuery(document,selector).map(p=>[p.dataset.menuPanel,p]));
+      const backdrop = document.querySelector('[data-menu-backdrop]');
       const previewStyle=editor && document.createElement('style');
       if(previewStyle){
-        previewStyle.textContent='[data-mega-panel]:not([data-tk-shown]),[data-mega-backdrop]:not([data-tk-shown]){display:none!important}';
+        previewStyle.textContent=selector+':not([data-tk-shown]),[data-menu-backdrop]:not([data-tk-shown]){display:none!important}';
         document.head.append(previewStyle);
       }
       const saved = new Map(), animations = new Map();
@@ -429,22 +432,23 @@
         else el.setAttribute(name,value);
       };
       let active=null;
+      const parents=[];
       const update = ()=>{
         for(const b of buttons){
-          const panel=panels.get(b.dataset.megaOpen);
+          const panel=panels.get(b.dataset.menuOpen);
           if(!panel)continue;
-          const on=active?.panel===panel;
+          const on=active?.panel===panel || parents.some(p=>p.panel===panel);
           attr(b,'aria-expanded',String(on));
           attr(b,'data-active',String(on));
         }
-        attr(document.body,'data-mega-active',active?.button.dataset.megaOpen);
+        attr(document.body,'data-menu-active',active?.button.dataset.menuOpen);
       };
       for(const [key,panel] of panels){
-        const id='tk-mega-'+key.replace(/[^a-zA-Z0-9_-]/g,'-');
+        const id='tk-menu-'+key.replace(/[^a-zA-Z0-9_-]/g,'-');
         if(!panel.id || document.querySelectorAll('#'+CSS.escape(panel.id)).length>1)attr(panel,'id',id);
         attr(panel,'aria-hidden','true');
         attr(panel,'inert','');
-        for(const b of buttons)if(b.dataset.megaOpen===key)attr(b,'aria-controls',panel.id);
+        for(const b of buttons)if(b.dataset.menuOpen===key)attr(b,'aria-controls',panel.id);
       }
       update();
       function clear(el){
@@ -479,6 +483,7 @@
         if(!active)return;
         const {panel,button}=active;
         active=null;
+        for(const parent of parents.splice(0))hide(parent.panel);
         attr(panel,'inert','');
         attr(panel,'aria-hidden','true');
         attr(panel,'data-active','false');
@@ -495,7 +500,14 @@
       function show(button,panel){
         button.focus({preventScroll:true});
         const switching=!!active;
-        close(true);
+        const nested=active && active.panel.contains(button);
+        if(nested){
+          parents.push(active);
+          attr(active.panel,'inert','');
+          attr(active.panel,'aria-hidden','true');
+          attr(active.panel,'data-active','false');
+          if(!mobile)hide(active.panel);
+        }else close(true);
         clear(panel);
         active={panel,button};
         update();
@@ -508,28 +520,55 @@
           attr(backdrop,'data-tk-shown','');
           run(backdrop,button,'backdrop');
         }
-        run(panel,button,switching&&roles.has('switch')?'switch':'open');
+        run(panel,button,mobile && switching && roles.has('submenu')?'submenu':switching&&roles.has('switch')?'switch':'open');
+        if(nested)focusPanel(panel);
+      }
+      function focusPanel(panel){
+        const first=panel.querySelector('a[href],button:not([disabled]),[tabindex="0"]');
+        if(!first)attr(panel,'tabindex','-1');
+        (first||panel).focus({preventScroll:true});
+      }
+      function dismiss(){
+        (parents[0]||active).button.focus({preventScroll:true});
+        close();
+      }
+      function back(){
+        if(!parents.length)return dismiss();
+        const {panel,button}=active;
+        active=parents.pop();
+        attr(active.panel,'data-tk-shown','');
+        attr(active.panel,'data-active','true');
+        attr(active.panel,'aria-hidden','false');
+        attr(active.panel,'inert',null);
+        button.focus({preventScroll:true});
+        attr(panel,'inert','');
+        attr(panel,'aria-hidden','true');
+        attr(panel,'data-active','false');
+        animations.get(panel)?.forEach(t=>t.pause());
+        run(panel,button,roles.has('back')?'back':'close',()=>hide(panel));
+        update();
       }
       function click(e){
-        const b=e.target.closest?.('[data-mega-open]');
-        const panel=b && panels.get(b.dataset.megaOpen);
+        const b=e.target.closest?.('[data-menu-open]');
+        const panel=b && panels.get(b.dataset.menuOpen);
         if(panel && buttons.includes(b)){
           e.preventDefault();
-          if(active?.panel===panel)close();
+          if(active?.panel===panel || parents.some(p=>p.panel===panel))close();
           else show(b,panel);
-        }else if(active && e.target.closest?.('[data-mega-close]')){
+        }else if(active && e.target.closest?.('[data-menu-back]')){
           e.preventDefault();
-          active.button.focus();
-          close();
+          back();
+        }else if(active && e.target.closest?.('[data-menu-close]')){
+          e.preventDefault();
+          dismiss();
         }else if(active&&!active.panel.contains(e.target))close();
       }
       function keydown(e){
         if(e.key==='Escape'&&active){
-          active.button.focus();
-          close();
+          dismiss();
         }else if(e.key==='ArrowDown'&&active && active.button===e.target){
           e.preventDefault();
-          active.panel.querySelector('a[href],button:not([disabled]),[tabindex="0"]')?.focus();
+          focusPanel(active.panel);
         }
       }
       document.addEventListener('click',click);
@@ -548,8 +587,8 @@
     // before the browser has an opportunity to paint the unanimated state.
     document.documentElement.classList.remove('tv-gsap-loading');
     const enabled=configs.filter(config=>config && config.enabled!==false);
-    enabled.filter(config=>!config.megaRole).forEach(register);
-    registerMega(enabled.filter(config=>config.megaRole));
+    enabled.filter(config=>!config.menuRole).forEach(register);
+    registerMenus(enabled.filter(config=>config.menuRole));
     startObserver();
     document.dispatchEvent(new CustomEvent('tv-gsap:ready', {detail: {registry}}));
   }
@@ -682,7 +721,7 @@
         if (!triggers.length) return 'No trigger matches this page.';
         const manual = {...config, trigger: {...config.trigger, type: 'manual'}};
         // Expanding every flex item together hides the effect of a single hover.
-        const single = config.megaRole || !config.trigger?.separate || config.trigger.type === 'hover';
+        const single = config.menuRole || !config.trigger?.separate || config.trigger.type === 'hover';
         const previewTriggers = single ? triggers.slice(0, 1) : triggers;
         const seenTargets = new Set();
         previewTriggers.forEach((trigger) => {

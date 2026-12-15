@@ -1,15 +1,18 @@
 (() => {
   const style = document.createElement('style');
-  style.textContent = '.tk-menu-fields{display:none}.menu-item-depth-0 .tk-menu-fields,.menu-item-depth-1 .tk-menu-fields{display:block}.menu-item-depth-0 .tk-child,.menu-item-depth-1 .tk-parent{display:none}.tk-menu-fields img:not([src]){display:none}';
+  style.textContent = '.menu-item-depth-0 .tk-child,.menu-item:not(.menu-item-depth-0) .tk-parent,.tk-menu-fields img:not([src]){display:none}';
   document.head.append(style);
   document.addEventListener('focusin', ({target}) => {
     if (!target.matches('.tk-heading')) return;
-    let parent = target.closest('li.menu-item');
-    while (parent && !parent.matches('.menu-item-depth-0')) parent = parent.previousElementSibling;
+    const item = target.closest('li.menu-item');
+    const depth = row => Number(row.className.match(/menu-item-depth-(\d+)/)?.[1] ?? -1);
+    const level = depth(item);
+    let first = item;
+    while (first.previousElementSibling && depth(first.previousElementSibling) >= level) first = first.previousElementSibling;
     const names = new Set();
-    for (let row = parent?.nextElementSibling; row && !row.matches('.menu-item-depth-0'); row = row.nextElementSibling) {
+    for (let row = first; row && depth(row) >= level; row = row.nextElementSibling) {
       const field = row.querySelector('.tk-heading');
-      if (row.matches('.menu-item-depth-1') && field !== target && field?.value.trim()) names.add(field.value.trim());
+      if (depth(row) === level && field !== target && field?.value.trim()) names.add(field.value.trim());
     }
     target.list?.replaceChildren(...Array.from(names, name => new Option(name, name)));
   });

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.4.0-beta.1
+ * Version: 0.4.0-beta.2
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.4.0-beta.1';
+const VERSION = '0.4.0-beta.2';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -182,8 +182,11 @@ add_action( 'wp_head', function () {
 	if ( builder() || canvas() || conflicting_plugin() ) return;
 	$rules = array();
 	foreach ( live_configs() as $config ) {
-		if ( 'open' === ( $config['megaRole'] ?? '' ) ) {
-			echo '<style>[data-mega-panel]:not([data-tk-shown]),[data-mega-backdrop]:not([data-tk-shown]){display:none!important}</style>';
+		if ( 'open' === ( $config['menuRole'] ?? '' ) ) {
+			$desktop = 'desktop' === ( $config['menuSet'] ?? '' );
+			$media = $desktop ? '(min-width:992px)' : 'not all and (min-width:992px)';
+			$panel = $desktop ? '[data-menu-panel]:not([data-menu-root="1"])' : '[data-menu-panel]';
+			echo '<style>@media ' . $media . '{' . $panel . ':not([data-tk-shown]),[data-menu-backdrop]:not([data-tk-shown]){display:none!important}}</style>';
 		}
 		if ( empty( $config['preventFouc'] ) ) continue;
 		$selector = $config['foucSelector'] ?? '';

@@ -61,6 +61,8 @@ final class TV_BMH_Bricks_Integration {
 			} ) );
 		}
 		if ( 'tvkit_mega_headings' === $query_type ) {
+			$hierarchy = self::current( TV_BMH_Menu_Hierarchy::class );
+			if ( $hierarchy ) return Mega_Menu::groups( TV_BMH_Menu_Repository::hierarchy_items( $hierarchy ) );
 			$item = self::current( TV_BMH_Menu_Item::class );
 			return $item && $item->has_mega_menu ? Mega_Menu::groups( self::children( $item->menu_id, $item->id ) ) : array();
 		}

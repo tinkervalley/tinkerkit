@@ -7,22 +7,22 @@ const assert=require('node:assert/strict');
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     page.setDefaultTimeout(3000);
-    await page.setContent(`<style>[data-mega-panel]:not([data-tk-shown]),[data-mega-backdrop]:not([data-tk-shown]){display:none!important}</style>
-      <button data-mega-open="12">Products</button><button data-mega-open="company">Company</button>
-      <div data-mega-panel="12"><a href="#" data-mega-item>Door</a></div>
-      <div data-mega-panel="company"><button data-mega-close>Close</button></div>
-      <div data-mega-backdrop>Backdrop</div><button id="outside">Outside</button>`);
+    await page.setContent(`<style>[data-menu-panel]:not([data-tk-shown]),[data-menu-backdrop]:not([data-tk-shown]){display:none!important}</style>
+      <button data-menu-open="12">Products</button><button data-menu-open="company">Company</button>
+      <div data-menu-panel="12"><a href="#" data-menu-item>Door</a></div>
+      <div data-menu-panel="company"><button data-menu-close>Close</button></div>
+      <div data-menu-backdrop>Backdrop</div><button id="outside">Outside</button>`);
     for(const file of ['vendor/gsap/gsap.min.js','assets/menus.js'])await page.addScriptTag({path:'tinkerkit/'+file});
     await page.evaluate(()=>{
       window.TVKIT={menus:[]};
       const builder=TinkerKitMenus({defaults:()=>({}),create:rows=>{
         window.TVGSAP_CONFIG=rows.map(({config},id)=>({...config,id}));
       }});
-      builder.generateMega();
+      builder.generate();
     });
     await page.addScriptTag({path:'tinkerkit/assets/runtime.js'});
-    const a=page.locator('[data-mega-open="12"]'), b=page.locator('[data-mega-open="company"]');
-    const panel=page.locator('[data-mega-panel="12"]');
+    const a=page.locator('[data-menu-open="12"]'), b=page.locator('[data-menu-open="company"]');
+    const panel=page.locator('[data-menu-panel="12"]');
     const hidden=()=>page.waitForFunction(()=>!document.querySelector('[data-tk-shown]'));
     await a.click();
     assert.equal(await a.getAttribute('aria-expanded'),'true');
@@ -40,7 +40,7 @@ const assert=require('node:assert/strict');
     await a.click();
     await hidden();
     await b.click();
-    await page.click('[data-mega-close]');
+    await page.click('[data-menu-close]');
     await hidden();
     await a.click();
     await page.click('#outside');
