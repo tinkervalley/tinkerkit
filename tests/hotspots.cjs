@@ -34,14 +34,15 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
     assert.deepEqual(await coords(),[200,200]);
     assert.equal(await page.locator('.tk-hs-copy').textContent(),'<b>Text</b>');
     assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).transform),'none');
-    await page.evaluate(()=>{
+    const swipe=dir=>page.evaluate(dir=>{
       const el=document.querySelector('main');
-      for(const [type,x] of [['touchstart',240],['touchend',80]]){
+      for(const [type,x] of [['touchstart',240],['touchend',240-dir*160]]){
         const event=new Event(type,{bubbles:true});
         event.touches=event.changedTouches=[{clientX:x,clientY:100}];
         el.dispatchEvent(event);
       }
-    });
+    },dir);
+    await swipe(1);
     await page.waitForFunction(()=>document.querySelector('.tk-hs-title').textContent==='Left');
     await page.locator('.tk-hs-pin').last().waitFor();
     await page.locator('[data-hotspot-overview]').click();
@@ -99,6 +100,7 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
     assert.equal(await page.locator('.tk-hs-next').count(),0);
     await page.waitForFunction(()=>document.querySelector('.tk-hs-progress').getBoundingClientRect().width>100);
     const bar=page.locator('.tk-hs-progress');
+    assert.equal(await bar.evaluate(el=>el.offsetTop+el.offsetHeight),400);
     assert.equal(await bar.evaluate(el=>getComputedStyle(el).height),'1px');
     assert.equal(await bar.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 102, 0)');
     await page.waitForFunction(()=>document.querySelector('#system-title').textContent==='Left');
@@ -123,11 +125,13 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
       const r=config.rules.desktop;
       Object.assign(r,{autoplay:false,enter:false,duration:1.6,pulse:true,numbers:false,innerSize:14,outerSize:32,innerColor:'#ff0000',outerColor:'#00ff00',outerOpacity:50});
       r.points[0].caption='One long caption that wraps across several lines in the container.';
+      r.barPosition='top';
       document.querySelector('#system-caption').style.cssText='display:block;width:150px';
       TVKitHotspots.apply([{id:'system',selector:'main',rules:{desktop:r}}]);
     });
     await pin.waitFor();
     const next=page.locator('[data-hotspot-next]');
+    assert.equal(await bar.evaluate(el=>el.offsetTop),0);
     await pin.waitFor();
     assert.equal(await pin.textContent(),'');
     assert.equal(await pin.getAttribute('aria-label'),'Centre');
@@ -158,6 +162,19 @@ const engine=process.argv.includes('--webkit')?'webkit':'chromium';
     await next.click();
     assert.equal(await page.locator('#system-title').textContent(),'Centre');
     assert.equal(await page.locator('.tk-hs-line').count(),0);
+    const prev=page.locator('[data-hotspot-prev]');
+    for(const [back,forward] of [[()=>prev.click(),()=>next.click()],[()=>swipe(-1),()=>swipe(1)]]){
+      await back();
+      await checkOverview();
+      assert.equal(await play.isVisible(),true);
+      await back();
+      assert.equal(await page.locator('#system-title').textContent(),'Left');
+      await forward();
+      await checkOverview();
+      assert.equal(await play.isVisible(),true);
+      await forward();
+      assert.equal(await page.locator('#system-title').textContent(),'Centre');
+    }
     assert.equal(await play.isVisible(),false);
     await page.evaluate(()=>TVKitHotspots.reset());
     assert.equal(await play.isVisible(),true);

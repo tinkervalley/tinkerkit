@@ -19,6 +19,7 @@ function clean_hotspots( $maps ) {
 			$r = $map['rules'][$bp];
 			if ( ! is_array( $r['points'] ?? null ) ) return false;
 			$rule = array( 'points' => array() );
+			$rule['barPosition'] = ( $r['barPosition'] ?? '' ) === 'top' ? 'top' : 'bottom';
 			foreach ( array( 'color', 'innerColor', 'outerColor', 'numberColor' ) as $field ) {
 				if ( ! isset( $r[$field] ) ) continue;
 				if ( ! is_string( $r[$field] ) || ! preg_match( '/^#[0-9a-fA-F]{6}$/D', $r[$field] ) ) return false;

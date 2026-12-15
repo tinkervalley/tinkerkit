@@ -80,6 +80,7 @@
     const title=add(card,'strong','title'),copy=add(card,'div','copy');
     const bar=r.progress?add(layer,'div','progress'):null;
     if(bar){
+      if(r.barPosition==='top')bar.style.inset='0 0 auto';
       bar.style.backgroundColor=r.color||'#ffffff';
       bar.style.height=(r.thickness||2)+'px';
       bar.setAttribute('aria-hidden','true');
@@ -279,7 +280,9 @@
       entered=true;playing=false;syncPlay();go(i);
     }
     function step(dir){
-      manual(index<0?(dir>0?0:points.length-1):(index+dir+points.length)%points.length);
+      // Manual navigation includes overview (-1); autoplay only cycles through points.
+      const next=index+dir;
+      manual(next < -1 ? points.length-1 : next===points.length ? -1 : next);
     }
     if(r.swipe){
       on(el,'touchstart',e=>{

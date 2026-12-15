@@ -68,8 +68,9 @@
         '<h3>Tour</h3>'+check('pan','Pan and zoom to selected pin',r.pan)+check('enter','Start on entering the viewport',r.enter)+
         check('swipe','Swipe to navigate',r.swipe)+check('autoplay','Autoplay on entry',r.autoplay)+
         (r.pan?num('duration','Move duration (seconds)',r.duration,0,10):'')+
-        num('hold','Caption time (seconds)',r.hold,1,120)+check('progress','Show timer along bottom edge',r.progress)+
-        (r.progress?'<div class="pair">'+color('color','Bar color',r.color)+
+        num('hold','Caption time (seconds)',r.hold,1,120)+check('progress','Show progress bar',r.progress)+
+        (r.progress?'<label>Bar position<select data-pin="barPosition"><option value="bottom">Bottom</option><option value="top" '+(r.barPosition==='top'?'selected':'')+'>Top</option></select></label>'+
+          '<div class="pair">'+color('color','Bar color',r.color)+
           num('thickness','Height (px)',r.thickness??2,1,12)+'</div>':''):'')+'</fieldset>'+
         '<h3>Custom controls &amp; text</h3>'+field('id','Map ID',map.id||suggest(map))+
         '<div class="guide"><p>Play fades out with the overview text and returns in overview. Use toggle for a play/pause button that stays visible throughout the tour. Toggle has aria-pressed="true" while playing. Include a pause or toggle control for autoplay.</p>'+
