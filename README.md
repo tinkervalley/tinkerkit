@@ -12,7 +12,7 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 4. Choose GSAP Visual → Import JSON. Single timelines and Export All bundles import as drafts into a separate site-wide library. Set individual timelines to publish, then Save. Saving the library is separate from Bricks Save. Only import trusted files.
 5. Use the Live switch to test published timelines and the current enabled draft. Manual playback, scrubbing and closing the editor disable Live. WordPress Plugins → Check for updates enables a fresh check; native automatic updates are optional.
 
-## TinkerKit Forms · staging beta
+## TinkerKit Forms
 
 Search **TK Form** in the native Bricks elements panel. The starter form includes Name, Email, Message and Submit. Edit the parent to set the notification recipient (defaults to the site admin), message and optional **TK Submissions** storage. Entries are private, restricted to administrators and kept until manually removed. Check delivery on staging before relying on email.
 
@@ -25,7 +25,7 @@ Search **TK Form** in the native Bricks elements panel. The starter form include
 
 **TK Field** supports text, email, telephone, number, date, URL, textarea and select. Use unique field names starting with a letter, without spaces. Conditional fields and groups accept a source field name and one exact value (not the label). Use an unconditional source. For multiple steps put fields inside sibling **TK Step** elements and add **TK Button** elements set to Next, Previous and Submit. Radio groups can advance automatically. **TK Message** provides custom success, error or sending feedback.
 
-The beta validates submitted fields server-side against the rendered choices. Form definitions are cached for seven days; keep page caches shorter and purge them if transients are cleared. Test validation, keyboard navigation, mail delivery and storage on your actual site. Basic spam controls are a honeypot and an IP throttle, not a full anti-spam service.
+TinkerKit validates submitted fields server-side against the rendered choices. Form definitions are cached for seven days; keep page caches shorter and purge them if transients are cleared. Test validation, keyboard navigation, mail delivery and storage on your actual site. Basic spam controls are a honeypot and an IP throttle, not a full anti-spam service.
 
 ## Site-wide SMTP
 
