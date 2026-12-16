@@ -25,13 +25,19 @@ const assert=require('node:assert/strict');
         return out.getImageData(0,0,120,80).data.some(n=>n!==0);
       }),effect);
     }
+    const original=await page.locator('.cta').innerHTML();
+    await page.evaluate(()=>{window.hits=0;document.querySelector('.cta').addEventListener('click',()=>hits++)});
     for(const effect of Object.keys(types.buttons)){
       await set('buttons',effect);
-      await page.locator('.cta').hover();
+      if(effect.startsWith('arrow')&&effect!=='arrow')assert.equal(await page.locator('.cta [data-tke-part] svg').count(),2);
+      await page.locator('.cta').hover({force:true});
       await page.locator('.cta').click({force:true});
       assert.equal(await page.locator('.cta').getAttribute('href'),'#test');
       assert.equal(await page.locator('.cta').getAttribute('data-tke-button'),effect);
+      await page.evaluate(()=>TVKitEffects.reset());
+      assert.equal(await page.locator('.cta').innerHTML(),original,effect);
     }
+    assert.equal(await page.evaluate(()=>window.hits),Object.keys(types.buttons).length);
     await page.evaluate(()=>{
       const r={...TVKitEffects.defaults('backgrounds'),selector:'.box',screen:'desktop'};
       TVKitEffects.apply([r,{...r,effect:'grain'}]);

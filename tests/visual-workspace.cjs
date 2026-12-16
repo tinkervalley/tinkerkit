@@ -54,7 +54,7 @@ const base='tinkerkit/';
     assert.equal(await page.evaluate(()=>window.saved.effects[0].effect),'dots');
     await act('home');
     assert.equal(await frame.locator('[data-tke-layer]').count(),0);
-    await act('buttons');await act('fx-new');await act('fx-type-ripple');
+    await act('buttons');await act('fx-new');await page.locator('.fx-group summary').filter({hasText:'Mask & ripple'}).click();await act('fx-type-ripple');
     await page.locator('[data-fx=selector]').fill('.cta');
     await page.locator('[data-fx=published]').check();
     await act('save');await act('fx-back');await act('fx-open-0');

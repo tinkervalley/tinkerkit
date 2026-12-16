@@ -52,17 +52,20 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     const number=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" step="any" data-fx="'+key+'" value="'+row[key]+'"></label>';
     const color=(key,label)=>'<label>'+label+'<span class="fx-color"><input type="color" data-swatch="'+key+'" value="'+(/^#[a-f0-9]{6}$/i.test(row[key])?row[key]:'#888888')+'"><input data-fx="'+key+'" value="'+esc(row[key])+'"></span></label>';
     const type=row.effect;
+    row.arrowSide ||= 'after';row.arrowSize ||= 'medium';
     samples=requestAnimationFrame(()=>{
       for(const tile of app.querySelectorAll('[data-sample]')){
         try{clean.push(fx.sample(tile,kind,tile.dataset.sample));}catch{tile.title='Preview unavailable';}
       }
     });
-    const grid=Object.entries(fx.types[kind]).map(([k,name])=>
-      '<button type="button" class="fx-tile" aria-pressed="'+(k===type)+'" data-act="fx-type-'+k+'"><span data-sample="'+k+'">'+(bg?'':'Try me <i>→</i>')+'</span>'+name+'</button>').join('');
+    const tiles=group=>'<div class="fx-grid">'+Object.entries(group).map(([k,name])=>
+      '<button type="button" class="fx-tile" aria-pressed="'+(k===type)+'" data-act="fx-type-'+k+'"><span data-sample="'+k+'">'+(bg?'':k==='arrow'?'Try <i>→</i>':'Try me')+'</span>'+name+'</button>').join('')+'</div>';
+    const grid=bg?tiles(fx.types[kind]):Object.entries(fx.groups).map(([group,presets])=>
+      '<details class="fx-group" '+(presets[type]?'open':'')+'><summary>'+group+' · '+Object.keys(presets).length+'</summary>'+tiles(presets)+'</details>').join('');
     let html=button('fx-back','‹ '+title())+'<h3>'+esc(fx.types[kind][type])+'</h3>'+
       check('preview','Preview in canvas',preview)+check('published','Publish on Save')+
       field('name','Name')+field('selector','Target selector')+button('fx-pick','Pick from canvas')+
-      '<h3>Effect</h3><div class="fx-grid">'+grid+'</div><h3>Appearance</h3>';
+      '<h3>Effect</h3>'+grid+'<h3>Appearance</h3>';
     if(bg){
       if(type!=='grain')html+=color('color','Primary')+(!['spotlight'].includes(type)?color('accent','Accent'):'');
       if(type==='glass')html+=field('texture','Source',['generated','background','image','url'])+
@@ -77,10 +80,12 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
         '<h3>Performance</h3><div class="pair">'+number('fps','FPS cap',1,60)+number('quality','Resolution',.25,2)+'</div>';
     }else{
       html+=check('forceColor','Override Bricks base colours')+(row.forceColor?color('base','Background')+color('text','Label'):'')+
-        (['sweep','ripple','shine','outline','lift'].includes(type)?color('color','Effect colour'):'')+color('accent','Hover label')+
-        (type==='sweep'?field('direction','Enter from',['left','right','top','bottom']):'')+
+        ((fx.groups.Fills[type]||fx.groups['Mask & ripple'][type]||['lift','glow','arrowBox','arrowCircle'].includes(type))?color('color','Effect colour'):'')+check('keepInk','Keep Bricks label colour')+(!row.keepInk?color('accent','Hover label colour'):'')+
+        (fx.groups.Type[type]||type==='mask'?field('hoverLabel','Hover label (blank repeats original)'):'')+
+        (type.startsWith('arrow')&&type!=='arrow'?field('arrowSide','Arrow position',['after','before'])+field('arrowSize','Arrow size',['small','medium','large']):'')+
+        (['sweep','edge'].includes(type)?field('direction','Enter from',['left','right','top','bottom']):'')+
         number('duration','Duration (seconds)',0,5)+
-        (['arrow','magnet','lift','press'].includes(type)?number('strength','Strength',0,3):'')+
+        (['arrow','magnet','lift','press','nudge'].includes(type)?number('strength','Strength',0,3):'')+
         (type==='arrow'?'<p>Use a native button with an existing SVG or icon.</p>':'');
     }
     return html+field('screen','Screen',Object.keys(fx.screens))+
@@ -91,7 +96,9 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
   function action(key){
     if(key==='fx-pick')return pick(null,s=>{row.selector=s;mark();render();show();});
     if(key.startsWith('fx-type-')){
-      row.effect=key.slice(8);mark();render();show();return;
+      row.effect=key.slice(8);
+      if(kind==='buttons')row.keepInk=!!(fx.groups.Arrows[row.effect]||fx.groups.Type[row.effect]||fx.groups.Motion[row.effect]||['outline','shine'].includes(row.effect));
+      mark();render();show();return;
     }
     if(key==='fx-remove'&&!confirm('Remove this effect on save?'))return;
     stop();
@@ -127,7 +134,7 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     if(el.dataset.swatch)el.nextElementSibling.value=el.value;
     if(el.previousElementSibling?.dataset.swatch && /^#[a-f0-9]{6}$/i.test(el.value))el.previousElementSibling.value=el.value;
     mark();
-    if(['forceColor','texture','trigger'].includes(key))render();
+    if(['keepInk','forceColor','texture','trigger'].includes(key))render();
     clearTimeout(timer);timer=setTimeout(show,160);
   }
   return {stop,screen,action,input,validate};

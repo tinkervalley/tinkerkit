@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.7.0-beta.1
+ * Version: 0.7.0-beta.2
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.7.0-beta.1';
+const VERSION = '0.7.0-beta.2';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -184,6 +184,7 @@ function assets() {
 		wp_enqueue_script( 'tvkit-effects-editor', $url . 'assets/effects-editor.js', array( 'tvkit-effects' ), VERSION, true );
 		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus', 'tvkit-slider-editor', 'tvkit-hotspot-editor', 'tvkit-effects-editor' ), VERSION, true );
 		$settings = array( 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( LIBRARY ), 'css' => $url . 'assets/editor.css?ver=' . VERSION );
+		$settings['effectsCss'] = $url . 'assets/effects.css?ver=' . VERSION;
 		$settings['menus'] = array();
 		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
 			$settings['menus'][] = array(

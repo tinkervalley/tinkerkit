@@ -150,14 +150,16 @@
     }
     function duplicate(card){
       const copy=card.cloneNode(true);
-      copy.querySelectorAll('[data-tke-layer]').forEach(layer=>layer.remove());
+      copy.querySelectorAll('[data-tke-layer],[data-tke-part]').forEach(layer=>layer.remove());
+      copy.querySelectorAll('[data-tke-label]').forEach(label=>label.replaceWith(...label.firstElementChild.childNodes));
+      copy.querySelectorAll('[data-tke-original]').forEach(icon=>delete icon.dataset.tkeOriginal);
       for(const el of [copy,...copy.querySelectorAll('[data-tke-host]')]){
-        for(const name of ['data-tke-host','data-tke-button','data-tke-paint'])el.removeAttribute(name);
+        for(const name of ['data-tke-host','data-tke-button','data-tke-paint','data-tke-keep-ink'])el.removeAttribute(name);
       }
       copy.dataset.tkCopy='';
       copy.setAttribute('aria-hidden','true');
       // A preview can be clicked, but must not create extra tab stops or form fields.
-      const originals=[card,...card.querySelectorAll('*')].filter(el=>!el.closest('[data-tke-layer]'));
+      const originals=[card,...card.querySelectorAll('*')].filter(el=>!el.closest('[data-tke-layer],[data-tke-part],[data-tke-label]'));
       const mirrors=[copy,...copy.querySelectorAll('*')];
       mirrors.forEach(node=>{
         if(node.id){

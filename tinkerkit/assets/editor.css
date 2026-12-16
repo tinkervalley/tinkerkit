@@ -106,3 +106,8 @@ p{color:#94a2b5;padding:10px}
 .fx-tile i{display:inline-block;font-style:normal}
 .fx-color{display:flex;gap:6px}
 .fx-color input[type=color]{width:36px;padding:1px;flex-shrink:0;height:32px}
+.fx-group summary{padding:8px 0;font-weight:600;color:#dfe6f2}
+.fx-group[open] summary{color:var(--accent)}
+.fx-tile{min-width:0;white-space:normal}
+.fx-tile [data-sample]{font-size:11px;min-width:0}
+.fx-tile [data-sample] i[data-tke-original]{display:none!important}

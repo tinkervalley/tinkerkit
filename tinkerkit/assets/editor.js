@@ -7,6 +7,11 @@
   css.rel = 'stylesheet';
   css.href = TVKIT.css;
   root.append(css);
+  if(TVKIT.effectsCss){
+    const effectsCss=css.cloneNode();
+    effectsCss.href=TVKIT.effectsCss;
+    root.append(effectsCss);
+  }
   const app = document.createElement('div');
   root.append(app);
   document.body.append(host);
@@ -501,7 +506,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:['backgrounds','buttons'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.7.0-beta.1</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.7.0-beta.2</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
