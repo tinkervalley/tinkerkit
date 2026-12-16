@@ -8,6 +8,9 @@ final class TV_BMH_Bricks_Integration {
 
 	public static function init() {
 		add_filter( 'bricks/setup/control_options', array( __CLASS__, 'register_query_types' ) );
+		foreach ( array( 'section', 'container', 'block', 'div', 'slider-nested', 'accordion-nested', 'tabs-nested' ) as $element ) {
+			add_filter( "bricks/elements/{$element}/controls", array( __CLASS__, 'query_controls' ), 40 );
+		}
 		add_filter( 'bricks/query/run', array( __CLASS__, 'run_query' ), 10, 2 );
 		add_filter( 'bricks/query/run_fake', array( __CLASS__, 'run_query' ), 10, 2 );
 		add_filter( 'bricks/query/loop_object_id', array( __CLASS__, 'loop_object_id' ), 10, 3 );
@@ -22,39 +25,118 @@ final class TV_BMH_Bricks_Integration {
 			$options['queryTypes'] = array();
 		}
 
-		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
-			$id = absint( $menu->term_id );
-			$options['queryTypes'][ 'tvkit_mega_' . $id ] = 'TinkerKit: Mega Menus: ' . esc_html( $menu->name );
-			$options['queryTypes'][ 'tvkit_root_' . $id ] = 'Top level: ' . esc_html( $menu->name );
-			foreach ( TV_BMH_Menu_Repository::items( $id ) as $item ) {
-				if ( $item->has_children ) {
-					$options['queryTypes'][ 'tvkit_branch_' . $id . '_' . $item->id ] = sprintf( 'Children: %s / %s (#%d)', esc_html( $menu->name ), esc_html( $item->title ), $item->id );
-				}
-			}
-			$options['queryTypes'][ TV_BMH_Menu_Repository::query_type( $menu->term_id ) ] = sprintf(
-				/* translators: %s: WordPress menu name. */
-				esc_html__( 'Menu items: %s', 'tinkerkit' ),
-				esc_html( $menu->name )
-			);
-			$options['queryTypes'][ TV_BMH_Menu_Repository::hierarchy_query_type( $menu->term_id ) ] = sprintf(
-				/* translators: %s: WordPress menu name. */
-				esc_html__( 'Menu hierarchies: %s', 'tinkerkit' ),
-				esc_html( $menu->name )
-			);
+		foreach ( array(
+			'tvkit_menu' => 'Menu',
+			'tvkit_panels' => 'Menu Panels',
+			'tvkit_children' => 'Menu Children',
+			'tvkit_siblings' => 'Menu Siblings',
+			'tvkit_headings' => 'Menu Headings',
+			'tvkit_items' => 'Menu Items',
+		) as $type => $label ) {
+			$options['queryTypes'][ $type ] = 'TinkerKit: ' . $label;
 		}
-		$options['queryTypes'][ self::CURRENT_HIERARCHY_ITEMS ] = esc_html__( 'Menu: Current hierarchy items', 'tinkerkit' );
-
-		$options['queryTypes']['tvkit_children'] = 'Menu: Children of current item';
-		foreach ( array( 'headings' => 'Headings', 'thumbnail' => 'Thumbnails', 'link' => 'Links', 'feature' => 'Features', 'all' => 'All Items' ) as $key => $label ) {
-			$options['queryTypes'][ 'tvkit_mega_' . $key ] = 'TinkerKit: Mega Menu ' . $label;
-		}
-		$options['queryTypes']['tvkit_siblings'] = 'Menu: Siblings of current item';
 		return $options;
+	}
+
+	public static function query_controls( $controls ) {
+		if ( ! isset( $controls['hasLoop'], $controls['query'] ) ) return $controls;
+		$menus = array();
+		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
+			$menus[ absint( $menu->term_id ) ] = esc_html( $menu->name );
+		}
+		$fields = array(
+			'tvkitMenuId' => array(
+				'label' => 'WordPress menu', 'type' => 'select', 'options' => $menus,
+				'placeholder' => 'Choose a menu', 'searchable' => true,
+			),
+			'tvkitInclude' => array(
+				'label' => 'Include', 'type' => 'select', 'default' => 'top',
+				'options' => array( 'top' => 'Top level only', 'all' => 'All items', 'mega' => 'Mega menu parents' ),
+			),
+			'tvkitRoot' => array(
+				'label' => 'Include root panel', 'type' => 'select', 'default' => 'yes',
+				'options' => array( 'yes' => 'Yes', 'no' => 'No' ),
+			),
+			'tvkitDepth' => array(
+				'label' => 'Maximum depth', 'type' => 'number', 'min' => 1, 'step' => 1,
+				'placeholder' => 'All levels', 'description' => '1 includes the first dropdown level. The root is level 0.',
+			),
+			'tvkitMegaOnly' => array(
+				'label' => 'Mega menus only', 'type' => 'checkbox',
+				'description' => 'Only panels owned by enabled mega menu parents. Root is controlled separately.',
+			),
+			'tvkitDisplay' => array(
+				'label' => 'Display type', 'type' => 'select', 'default' => 'all',
+				'options' => array( 'all' => 'All', 'thumbnail' => 'Thumbnail', 'link' => 'Link', 'feature' => 'Feature' ),
+			),
+		);
+		$types = array(
+			'tvkitMenuId' => array( 'tvkit_menu', 'tvkit_panels' ),
+			'tvkitInclude' => 'tvkit_menu', 'tvkitDisplay' => 'tvkit_items',
+		);
+		foreach ( $fields as $key => $field ) {
+			$fields[ $key ] += array(
+				'tab' => $controls['query']['tab'] ?? 'content', 'rerender' => true,
+				'required' => array(
+					array( 'hasLoop', '!=', false ),
+					array( 'query.objectType', '=', $types[ $key ] ?? 'tvkit_panels' ),
+				),
+			);
+			if ( isset( $controls['query']['group'] ) ) $fields[ $key ]['group'] = $controls['query']['group'];
+		}
+		$offset = array_search( 'query', array_keys( $controls ), true ) + 1;
+		return array_slice( $controls, 0, $offset, true ) + $fields + array_slice( $controls, $offset, null, true );
+	}
+
+	private static function menu_query( $type, $settings ) {
+		$id = absint( $settings['tvkitMenuId'] ?? 0 );
+		if ( ! $id ) return array();
+		$items = TV_BMH_Menu_Repository::items( $id );
+		$include = $settings['tvkitInclude'] ?? 'top';
+		if ( 'tvkit_menu' === $type ) {
+			if ( 'all' === $include ) return $items;
+			return array_values( array_filter( $items, static function ( $item ) use ( $include ) {
+				return ! $item->parent_id && ( 'mega' !== $include || $item->has_mega_menu );
+			} ) );
+		}
+
+		$root = 'no' !== ( $settings['tvkitRoot'] ?? 'yes' );
+		$depth = absint( $settings['tvkitDepth'] ?? 0 );
+		$mega = ! empty( $settings['tvkitMegaOnly'] );
+		$owners = array_column( $items, 'has_mega_menu', 'id' );
+		return array_values( array_filter( TV_BMH_Menu_Repository::hierarchies( $id ), static function ( $panel ) use ( $root, $depth, $mega, $owners ) {
+			if ( $panel->is_root ) return $root;
+			if ( $depth && $panel->depth > $depth ) return false;
+			return ! $mega || ! empty( $owners[ $panel->id ] );
+		} ) );
 	}
 
 	public static function run_query( $results, $query ) {
 		$query_type = isset( $query->object_type ) ? $query->object_type : '';
 		if ( ! is_string( $query_type ) ) return $results;
+		$settings = $query->settings ?? array();
+		if ( 'tvkit_menu' === $query_type || 'tvkit_panels' === $query_type ) {
+			return self::menu_query( $query_type, $settings );
+		}
+		if ( 'tvkit_headings' === $query_type || 'tvkit_items' === $query_type ) {
+			$parent = self::current( array( Mega_Group::class, TV_BMH_Menu_Hierarchy::class, TV_BMH_Menu_Item::class ) );
+			if ( $parent instanceof Mega_Group ) {
+				$items = $parent->items;
+			} elseif ( $parent instanceof TV_BMH_Menu_Hierarchy ) {
+				$items = TV_BMH_Menu_Repository::hierarchy_items( $parent );
+			} elseif ( $parent instanceof TV_BMH_Menu_Item ) {
+				$items = self::children( $parent->menu_id, $parent->id );
+			} else {
+				return array();
+			}
+			if ( 'tvkit_headings' === $query_type ) return Mega_Menu::groups( $items );
+			$display = $settings['tvkitDisplay'] ?? 'all';
+			if ( ! in_array( $display, Mega_Menu::TYPES, true ) ) return $items;
+			return array_values( array_filter( $items, static function ( $item ) use ( $display ) {
+				return $item->display === $display;
+			} ) );
+		}
+		// Previously saved IDs still resolve without adding them to the picker.
 		if ( preg_match( '/^tvkit_mega_(\d+)$/D', $query_type, $m ) ) {
 			return array_values( array_filter( self::children( $m[1], 0 ), static function ( $item ) {
 				return $item->has_mega_menu;
@@ -102,10 +184,13 @@ final class TV_BMH_Bricks_Integration {
 	}
 
 	// Resolve the nearest active object, not the last item of a completed child loop.
-	private static function current( $class ) {
+	private static function current( $classes ) {
 		global $bricks_loop_query;
 		foreach ( array_reverse( (array) $bricks_loop_query ) as $query ) {
-			if ( ! empty( $query->is_looping ) && ( $query->loop_object ?? null ) instanceof $class ) return $query->loop_object;
+			if ( empty( $query->is_looping ) ) continue;
+			foreach ( (array) $classes as $class ) {
+				if ( ( $query->loop_object ?? null ) instanceof $class ) return $query->loop_object;
+			}
 		}
 		return null;
 	}

@@ -26,20 +26,35 @@ function wp_get_nav_menu_items( $id, $args ) {
 	}
 	return $items;
 }
-function query( $type ) { return Menus::run_query( array(), (object) array( 'object_type'=>$type ) ); }
+function query( $type, $settings = array() ) { return Menus::run_query( array(), (object) array( 'object_type'=>$type, 'settings'=>$settings ) ); }
 function check_value( $actual, $expected ) {
 	if ( $actual !== $expected ) throw new Exception( json_encode( array( $actual, $expected ) ) );
 }
 $options = Menus::register_query_types( array() );
-foreach ( array( 'tvkit_root_7','tvkit_branch_7_12','tv_bmh_hierarchies_7','tvkit_children','tvkit_siblings' ) as $type ) {
-	check_value( isset( $options['queryTypes'][$type] ), true );
-}
+check_value( array_keys( $options['queryTypes'] ), array( 'tvkit_menu','tvkit_panels','tvkit_children','tvkit_siblings','tvkit_headings','tvkit_items' ) );
+$controls = Menus::query_controls( array( 'hasLoop'=>array(), 'query'=>array( 'group'=>'loop' ), 'last'=>array() ) );
+check_value( $controls['tvkitMenuId']['options'], array( 7=>'Mobile' ) );
+check_value( $controls['tvkitMenuId']['required'][1][2], array( 'tvkit_menu', 'tvkit_panels' ) );
+check_value( $controls['tvkitDisplay']['required'][1][2], 'tvkit_items' );
+check_value( $controls['tvkitDepth']['group'], 'loop' );
+check_value( Menus::query_controls( array() ), array() );
+$source = array( 'tvkitMenuId'=>'7' );
+check_value( query( 'tvkit_menu' ), array() );
+check_value( query( 'tvkit_items' ), array() );
+check_value( array_column( query( 'tvkit_menu', $source ), 'id' ), array(12,16) );
+check_value( array_column( query( 'tvkit_menu', $source + array('tvkitInclude'=>'all') ), 'id' ), array(12,13,14,15,16) );
+check_value( array_column( query( 'tvkit_menu', $source + array('tvkitInclude'=>'mega') ), 'id' ), array(12) );
+check_value( array_column( query( 'tvkit_panels', $source ), 'id' ), array(0,12,13) );
+check_value( array_column( query( 'tvkit_panels', $source + array('tvkitDepth'=>'1') ), 'id' ), array(0,12) );
+check_value( array_column( query( 'tvkit_panels', $source + array('tvkitRoot'=>'no','tvkitMegaOnly'=>true) ), 'id' ), array(12) );
 check_value( array_column( query('tvkit_root_7'), 'id' ), array(12,16) );
 check_value( array_column( query('tvkit_branch_7_12'), 'id' ), array(13,15) );
 $levels = query('tv_bmh_hierarchies_7');
 check_value( array_column( $levels, 'key' ), array('root','submenu-12','submenu-13') );
 $bricks_loop_query = array( (object) array('is_looping'=>true,'loop_object'=>$levels[1]) );
 $rows = query('tv_bmh_current_hierarchy_items');
+check_value( query('tvkit_items'), $rows );
+check_value( query('tvkit_headings')[0]->heading, 'Windows' );
 check_value( query( 'tvkit_mega_headings' )[0]->heading, 'Windows' );
 check_value( array_column( $rows,'id' ), array(13,15) );
 $bricks_loop_query[] = (object) array('is_looping'=>true,'loop_object'=>$rows[0]);
@@ -57,6 +72,9 @@ $groups = query( 'tvkit_mega_headings' );
 check_value( count( $groups ), 1 );
 $bricks_loop_query[] = (object) array( 'is_looping'=>true, 'loop_object'=>$groups[0] );
 check_value( Menus::render_content( '{bmh_heading}/{bmh_thumbnail_count}/{bmh_link_count}/{bmh_feature_count}', null ), 'Windows/1/1/0' );
+check_value( array_column( query('tvkit_items',array('tvkitDisplay'=>'thumbnail')), 'id' ), array(13) );
+check_value( array_column( query('tvkit_items',array('tvkitDisplay'=>'link')), 'id' ), array(15) );
+check_value( query('tvkit_items',array('tvkitDisplay'=>'feature')), array() );
 check_value( array_column( query( 'tvkit_mega_all' ), 'id' ), array( 13, 15 ) );
 check_value( array_column( query( 'tvkit_mega_link' ), 'id' ), array( 15 ) );
 check_value( query( 'tvkit_mega_feature' ), array() );

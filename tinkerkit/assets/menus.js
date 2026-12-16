@@ -58,15 +58,18 @@
         <p>Style open panels in Bricks. Click a value to copy it. Published sets hide inactive panels.</p>
         ${guide(1,'Shared navigation',`<p>Add a mobile-only hamburger button:</p>${copy('data-menu-open',prefix+'root')}
           <p>Loop a container for each level. Keep panels as siblings. The root stays visible on desktop.</p>
-          ${copy('Query','Menu hierarchies: '+(menu?.name||'Your menu'))}${copy('data-menu-panel',prefix+'{bmh_hierarchy_key}')}${copy('data-menu-root','{bmh_hierarchy_is_root}')}
-          <p>Inside each panel loop Menu: Current hierarchy items. If {bmh_has_children} = 1 render a button, otherwise a normal link.</p>
+          ${copy('Query','TinkerKit: Menu Panels')}${copy('WordPress menu',menu?.name||'Your menu')}${copy('data-menu-panel',prefix+'{bmh_hierarchy_key}')}${copy('data-menu-root','{bmh_hierarchy_is_root}')}
+          <p>Below Query, include the root for shared navigation. For dropdowns only, exclude the root and set maximum depth to 1. Mega menus only filters to enabled parents.</p>
+          <p>Inside each panel loop TinkerKit: Menu Items. If {bmh_has_children} = 1 render a button, otherwise a normal link.</p>
+          <p>For individual navigation links use TinkerKit: Menu → Top level only. Menu Children and Menu Siblings follow the current item.</p>
           ${copy('data-menu-open',prefix+'submenu-{bmh_id}')}${copy('Text','{bmh_title}')}${copy('Link','{bmh_url}')}
           <p>Manual markup: match each button and panel key. Set data-menu-root="1" on the main panel.</p>`)}
         ${guide(2,'Group by heading',`<p>Set headings and display types in Appearance → Menus. Instead of the direct children loop, add a block with this loop. Blank headings group together. Hide just the heading text if empty.</p>
-          ${copy('Query','TinkerKit: Mega Menu Headings')}${copy('Title','{bmh_heading}')}${copy('data-menu-heading','{bmh_heading_slug}')}`)}
+          ${copy('Query','TinkerKit: Menu Headings')}${copy('Title','{bmh_heading}')}${copy('data-menu-heading','{bmh_heading_slug}')}`)}
         ${guide(3,'Design item loops',`<p>Inside the heading group, add three sibling loops. Show each wrapper when its count is greater than zero.</p>
-          ${['Thumbnail','Link','Feature'].map(t=>copy('Loop','TinkerKit: Mega Menu '+t+'s')+copy('Count','{bmh_'+t.toLowerCase()+'_count}')).join('')}
-          <p>Or choose Mega Menu All Items and condition on {bmh_display}.</p>
+          ${copy('Query','TinkerKit: Menu Items')}
+          ${['Thumbnail','Link','Feature'].map(t=>copy('Display type',t)+copy('Count','{bmh_'+t.toLowerCase()+'_count}')).join('')}
+          <p>Or choose All and condition on {bmh_display}.</p>
           ${['title','url','thumbnail','description','badge','mega_id'].map(k=>copy(k,'{bmh_'+k+'}')).join('')}`)}
         ${guide(4,'Optional elements',copy('data-menu-item','true')+copy('data-menu-back','true')+copy('data-menu-close','true')+copy('data-menu-backdrop','true')+'<p>Back returns one level. Close dismisses all levels. Place one backdrop outside the panels, behind the navigation.</p>')}
         ${button('checkMenu','Check canvas')}<div id="menu-report" role="status"></div>

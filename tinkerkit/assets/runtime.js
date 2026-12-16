@@ -593,23 +593,41 @@
     document.dispatchEvent(new CustomEvent('tv-gsap:ready', {detail: {registry}}));
   }
 
-  function nodeContainsTrigger(node) {
-    if (!(node instanceof Element)) return false;
-    return configs.some((config) => {
-      if(config.sliderCard)return false;
-      const selector = config.trigger?.selector;
-      if (!selector) return false;
-      try { return node.matches(selector) || Boolean(node.querySelector(selector)); }
-      catch (_) { return false; }
-    });
-  }
-
   function startObserver() {
     mutationObserver?.disconnect();
+    // GSAP can temporarily reparent hidden elements to measure transforms.
+    // Track actual trigger identities, not the wrappers added around them.
+    const known = new Map();
+    for (const config of configs) {
+      const selector = config?.trigger?.selector;
+      if (!selector || config.enabled === false || config.sliderCard || known.has(selector)) continue;
+      known.set(selector, new WeakSet(safeQuery(document, selector)));
+    }
+    if (!known.size) return;
+    function hasNewTrigger(node) {
+      if (!(node instanceof Element) || !node.isConnected) return false;
+      for (const [selector, seen] of known) {
+        try {
+          if (node.matches(selector) && !seen.has(node)) return true;
+          for (const child of node.querySelectorAll(selector)) {
+            if (!seen.has(child)) return true;
+          }
+        } catch (_) { /* Ignore invalid selectors as in safeQuery. */ }
+      }
+      return false;
+    }
     mutationObserver = new MutationObserver((records) => {
-      if (rebuilding || !records.some((record) => Array.from(record.addedNodes).some(nodeContainsTrigger))) return;
+      if (rebuilding || !records.some(record => Array.from(record.addedNodes).some(hasNewTrigger))) return;
       window.clearTimeout(scanTimer);
-      scanTimer = window.setTimeout(() => window.TVGSAP.scan(), 120);
+      // A temporary measurement clone may already have disappeared.
+      scanTimer = window.setTimeout(() => {
+        for (const [selector, seen] of known) {
+          if (safeQuery(document, selector).some(node => !seen.has(node))) {
+            window.TVGSAP.scan();
+            return;
+          }
+        }
+      }, 120);
     });
     mutationObserver.observe(document.body, {childList: true, subtree: true});
   }
