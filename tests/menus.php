@@ -170,3 +170,9 @@ check_value( TinkerValley\Kit\clean_effects(array($effect))[0]['shader'], $effec
 $effect['quality']=20;
 check_value( TinkerValley\Kit\clean_effects(array($effect)), false );
 echo "Effects settings checks passed.\n";
+$arrow=array_merge($effect,array('kind'=>'buttons','effect'=>'arrowSlide','quality'=>1,'layout'=>'detached',
+ 'motion'=>'drop','shape'=>'circle','ease'=>'expo.out','gap'=>8,'badgePx'=>0,'iconPx'=>18,'strokePx'=>1,'angle'=>-45,'hoverAngle'=>0,
+ 'swap'=>true,'svg'=>'<svg><path d="M1 1"/></svg>','badgeColor'=>'red','iconColor'=>'white','badgeHover'=>'black','iconHover'=>'white','borderColor'=>'blue'));
+check_value(TinkerValley\Kit\clean_effects(array($arrow))[0]['svg'],$arrow['svg']);
+$arrow['layout']='invalid';
+check_value(TinkerValley\Kit\clean_effects(array($arrow)),false);

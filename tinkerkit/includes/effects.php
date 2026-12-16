@@ -38,6 +38,27 @@ function clean_effects( $rows ) {
 			if ( ! is_numeric( $n ) || ! is_finite( (float) $n ) || $n < $limits[0] || $n > $limits[1] ) return false;
 			$item[$key] = (float) $n;
 		}
+		if ( 'buttons' === $kind && isset( $row['layout'] ) ) {
+			foreach ( array(
+				'layout'=>array('inline','inset','attached','detached','overlap','reveal'),
+				'motion'=>array('slide','drop','double','extend','rotate','none'),
+				'shape'=>array('circle','rounded','square'),
+				'ease'=>array('expo.out','power2.out','sine.inOut','linear','back'),
+			) as $key=>$allowed ) {
+				if ( ! in_array( $row[$key] ?? null, $allowed, true ) ) return false;
+				$item[$key] = $row[$key];
+			}
+			foreach ( array('gap'=>array(0,120),'badgePx'=>array(0,200),'iconPx'=>array(4,128),'strokePx'=>array(0,16),'angle'=>array(-360,360),'hoverAngle'=>array(-360,360)) as $key=>$range ) {
+				$n = $row[$key] ?? null;
+				if ( ! is_numeric( $n ) || ! is_finite( (float) $n ) || $n < $range[0] || $n > $range[1] ) return false;
+				$item[$key] = (float) $n;
+			}
+			foreach ( array('badgeColor','iconColor','badgeHover','iconHover','borderColor','svg') as $key ) {
+				if ( ! is_string( $row[$key] ?? null ) || strlen( $row[$key] ) > ( 'svg' === $key ? 16000 : 256 ) ) return false;
+				$item[$key] = trim( $row[$key] );
+			}
+			$item['swap'] = ! empty( $row['swap'] );
+		}
 		$out[] = $item;
 	}
 	return $out;

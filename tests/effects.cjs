@@ -38,6 +38,37 @@ const assert=require('node:assert/strict');
       assert.equal(await page.locator('.cta').innerHTML(),original,effect);
     }
     assert.equal(await page.evaluate(()=>window.hits),Object.keys(types.buttons).length);
+    const cta=page.locator('.cta');
+    for(const layout of ['inline','inset','attached','detached','overlap','reveal']){
+      await page.mouse.move(500,300);
+      await page.evaluate(layout=>{
+        TVKitEffects.apply([{...TVKitEffects.defaults('buttons'),selector:'.cta',effect:'arrowUp',layout,swap:true,keepInk:true,duration:0,
+          svg:'<svg viewBox="0 0 16 16"><path d="M0 0L8 8L0 16Z" onclick="bad()"/><script>bad()</script></svg>'}]);
+      },layout);
+      const arrow=cta.locator('[data-tke-part]');
+      const body=cta.locator('[data-tke-body]');
+      assert.equal(await arrow.locator('script,[onclick]').count(),0);
+      assert.equal(await arrow.locator('path').count(),2);
+      if(layout==='reveal')assert.equal((await arrow.boundingBox()).width,0);
+      else assert.ok((await arrow.boundingBox()).x>(await body.boundingBox()).x,layout);
+      if(layout==='reveal'){
+        await page.keyboard.press('Tab');
+        await cta.focus();
+        await page.waitForTimeout(50);
+        assert.ok((await arrow.boundingBox()).width>0,'keyboard reveal');
+      }
+      await cta.hover();
+      await page.waitForTimeout(65);
+      const icon=await arrow.boundingBox();
+      assert.ok(icon.width>0 && icon.x<(await body.boundingBox()).x,layout);
+      if(layout==='detached'){
+        const rect=await body.boundingBox();
+        await page.mouse.click(rect.x-4,rect.y+10);
+        assert.equal(await page.evaluate(()=>window.hits),Object.keys(types.buttons).length+1);
+      }
+      await page.evaluate(()=>TVKitEffects.reset());
+      assert.equal(await cta.innerHTML(),original);
+    }
     await page.evaluate(()=>{
       const r={...TVKitEffects.defaults('backgrounds'),selector:'.box',screen:'desktop'};
       TVKitEffects.apply([r,{...r,effect:'grain'}]);

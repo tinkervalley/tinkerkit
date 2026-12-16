@@ -84,12 +84,114 @@
     host.append(node);
     return node;
   }
+  function iconSvg(markup){
+    const ns='http://www.w3.org/2000/svg';
+    const root=document.createElementNS(ns,'svg');
+    root.setAttribute('focusable','false');
+    root.setAttribute('aria-hidden','true');
+    if(!markup){
+      root.setAttribute('viewBox','0 0 24 24');
+      const path=document.createElementNS(ns,'path');
+      path.setAttribute('d','M3 12H21M13 4L21 12L13 20');
+      root.append(path);return root;
+    }
+    if(markup.length>16000||/<!DOCTYPE/i.test(markup))throw Error('Use a simple SVG under 16,000 characters.');
+    const src=new DOMParser().parseFromString(markup,'image/svg+xml').documentElement;
+    if(src.localName!=='svg')throw Error('Paste a valid SVG including its <svg> tag.');
+    const view=src.getAttribute('viewBox')||('0 0 '+(parseFloat(src.getAttribute('width'))||24)+' '+(parseFloat(src.getAttribute('height'))||24));
+    if(!/^[\d\s.,+eE-]+$/.test(view))throw Error('Invalid SVG viewBox.');
+    root.setAttribute('viewBox',view);
+    root.dataset.custom='';
+    function copy(from,to){
+      for(const {name,value} of from.attributes){
+        if(['fill','stroke'].includes(name))to.setAttribute(name,value==='none'?'none':'currentColor');
+        else if(/^(d|points|transform|x[12]?|y[12]?|cx|cy|r|rx|ry|opacity|fill-rule|stroke-width|stroke-linecap|stroke-linejoin|stroke-opacity|fill-opacity)$/.test(name)
+          || (from!==src && ['width','height'].includes(name)))to.setAttribute(name,value);
+      }
+      for(const el of from.children){
+        if(!/^(g|path|circle|rect|ellipse|line|polyline|polygon)$/.test(el.localName))continue;
+        const next=document.createElementNS(ns,el.localName);
+        copy(el,next);to.append(next);
+      }
+    }
+    copy(src,root);
+    if(!root.querySelector('path,circle,rect,ellipse,line,polyline,polygon'))throw Error('Use SVG paths or basic shapes, not image or symbol references.');
+    return root;
+  }
+  function arrowOptions(r){
+    const circle=r.effect==='arrowCircle',box=r.effect==='arrowBox';
+    const motion=({arrowDrop:'drop',arrowDouble:'double',arrowLong:'extend',arrowRotate:'rotate',arrowSwitch:'rotate'})[r.effect]||'slide';
+    return {motion,layout:circle||box?'inset':'inline',shape:box?'rounded':'circle',gap:8,
+      iconPx:({small:14,medium:18,large:22})[r.arrowSize]||18,badgePx:0,strokePx:0,
+      badgeColor:r.color,iconColor:r.accent,badgeHover:r.accent,iconHover:r.color,borderColor:'currentColor',
+      angle:r.effect==='arrowUp'?-45:0,hoverAngle:({arrowUp:-45,arrowCircle:-45,arrowSwitch:180,arrowRotate:90})[r.effect]||0,
+      swap:false,svg:'',ease:'expo.out',...r};
+  }
+  function layoutArrow(host,arrow,r,set,clean){
+    const before=r.arrowSide==='before';
+    const external=!['inline','inset'].includes(r.layout);
+    const body=document.createElement('span');
+    body.dataset.tkeBody='';
+    const children=[...host.childNodes].filter(n=>n!==arrow && !n.hasAttribute?.('data-tke-layer'));
+    host.insertBefore(body,children[0]||arrow);
+    body.append(...children);
+    if(before)host.prepend(arrow);else host.append(arrow);
+    const style=getComputedStyle(host);
+    // Transfer the native paint to the label only for two-piece layouts.
+    function syncPaint(){
+      if(!external)return;
+      host.removeAttribute('data-tke-outer');
+      for(const prop of ['background','padding','border','borderRadius','boxShadow']){
+        body.style[prop]=style[prop];
+      }
+      for(const side of ['Top','Bottom','Left','Right']){
+        body.style['border'+side]=style['border'+side];
+      }
+      if(r.layout==='overlap'){
+        const extra='calc(var(--tke-diameter, 0px) * .4)';
+        body.style.paddingInlineEnd='calc('+style.paddingInlineEnd+' + '+extra+')';
+        body.style.paddingInlineStart='calc('+style.paddingInlineStart+' + '+extra+')';
+      }
+      host.dataset.tkeOuter='';
+    }
+    syncPaint();
+    const easing={'expo.out':'cubic-bezier(.16,1,.3,1)','power2.out':'cubic-bezier(.33,1,.68,1)','sine.inOut':'cubic-bezier(.37,0,.63,1)',linear:'linear',back:'cubic-bezier(.34,1.56,.64,1)'};
+    const vars={size:r.iconPx+'px',radius:{circle:'50%',rounded:'.4em',square:'0'}[r.shape],
+      gap:(r.layout==='attached'?0:r.gap)+'px',badge:r.badgeColor,glyph:r.iconColor,
+      'badge-hover':r.badgeHover,'glyph-hover':r.iconHover,stroke:r.strokePx+'px solid '+r.borderColor,
+      angle:r.angle+'deg','hover-angle':r.hoverAngle+'deg',ease:easing[r.ease]||easing['expo.out']};
+    for(const [k,v] of Object.entries(vars))set('--tke-'+k,v);
+    host.dataset.tkeLayout=r.layout;
+    host.dataset.tkeMotion=r.motion;
+    if(external)window.addEventListener('resize',syncPaint);
+    if(before)host.dataset.tkeBefore='';
+    if(r.swap)host.dataset.tkeSwap='';
+    const measure=()=>{
+      const badge=r.badgePx|| (external?body.offsetHeight:Math.round(r.iconPx*1.72));
+      const size=r.layout==='inline'?r.iconPx:badge;
+      const gap=r.layout==='overlap'?-size*.4:r.layout==='attached'?0:r.gap;
+      const sign=(before?1:-1)*(style.direction==='rtl'?-1:1);
+      set('--tke-diameter',size+'px');
+      set('--tke-gap',gap+'px');
+      set('--tke-across',sign*(body.offsetWidth+gap)+'px');
+      set('--tke-shift',-sign*(size+gap)+'px');
+    };
+    const resize=new ResizeObserver(measure);
+    resize.observe(body);measure();
+    clean.push(()=>{
+      resize.disconnect();
+      window.removeEventListener('resize',syncPaint);
+      if(body.parentNode)body.replaceWith(...body.childNodes);
+      for(const attr of ['layout','outer','before','swap','motion'])host.removeAttribute('data-tke-'+attr);
+    });
+  }
   function button(host,r,clean){
     const old=new Map();
     const set=(key,value)=>{
       if(!old.has(key))old.set(key,host.style.getPropertyValue(key));
       host.style.setProperty(key,value);
     };
+    const customIcon=r.effect.startsWith('arrow')&&r.effect!=='arrow'?iconSvg(r.svg):null;
     host.dataset.tkeButton=r.effect;
     if(r.forceColor)host.dataset.tkePaint='';
     const props={time:r.duration+'s',color:r.color,ink:r.accent||'inherit',base:r.base,text:r.text,
@@ -114,18 +216,12 @@
       return node;
     }
     if(type.startsWith('arrow') && type!=='arrow'){
+      const opts=arrowOptions(r);
+      const icon=customIcon;
       const arrow=decorate('arrow');
-      set('--tke-size',({small:'.85em',medium:'1.1em',large:'1.4em'})[r.arrowSize]||'1.1em');
-      if(r.arrowSide==='before')host.prepend(arrow);
       const track=document.createElement('span');
-      arrow.append(track);
-      for(let i=0;i<2;i++){
-        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('focusable','false');
-        const path=document.createElementNS(svg.namespaceURI,'path');
-        path.setAttribute('d','M3 12H21M13 4L21 12L13 20');
-        svg.append(path);track.append(svg);
-      }
+      arrow.append(track);track.append(icon,icon.cloneNode(true));
+      layoutArrow(host,arrow,opts,set,clean);
       // Preserve author icons and their event listeners while the preset supplies its own.
       for(const icon of host.querySelectorAll('svg,i,img')){
         if(icon.closest('[data-tke-part],[data-tke-layer]'))continue;
@@ -455,10 +551,10 @@
   function sample(host,kind,effect){
     const clean=[],r={...defaults(kind),effect,quality:.5,radius:45,fps:16,scale:.5};
     host.dataset.tkeHost='static';
-    if(kind==='buttons')button(host,{...r,accent:'#ffffff',color:'#43652c',hoverLabel:'Hello'},clean);
+    if(kind==='buttons')button(host,{...r,iconPx:13,gap:4,accent:'#ffffff',color:'#43652c',hoverLabel:'Hello'},clean);
     else background(host,r,clean,()=>{},true);
     return ()=>clean.forEach(fn=>fn());
   }
-  window.TVKitEffects={apply,reset,types,groups,screens,defaults,sample};
+  window.TVKitEffects={apply,reset,iconSvg,arrowOptions,types,groups,screens,defaults,sample};
   if(window.TVKitEffectsConfig?.length)apply(window.TVKitEffectsConfig);
 })();

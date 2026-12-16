@@ -34,6 +34,13 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
         if(selector)try{document.querySelector(selector);}catch{throw Error('Check selector: '+selector);}
       }
       for(const key of ['color','accent','text','base'])if(!CSS.supports('color',r[key]))throw Error('Check '+key+' for '+(r.name||r.selector)+'.');
+      if(r.effect.startsWith('arrow')&&r.effect!=='arrow'){
+        const options=fx.arrowOptions(r);
+        fx.iconSvg(options.svg);
+        for(const key of ['badgeColor','iconColor','badgeHover','iconHover','borderColor']){
+          if(!CSS.supports('color',options[key]))throw Error('Check arrow colour: '+key);
+        }
+      }
       if(r.effect==='shader'&&!r.shader.trim())throw Error('Enter a fragment shader first.');
     }
   }
@@ -52,6 +59,8 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     const number=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" step="any" data-fx="'+key+'" value="'+row[key]+'"></label>';
     const color=(key,label)=>'<label>'+label+'<span class="fx-color"><input type="color" data-swatch="'+key+'" value="'+(/^#[a-f0-9]{6}$/i.test(row[key])?row[key]:'#888888')+'"><input data-fx="'+key+'" value="'+esc(row[key])+'"></span></label>';
     const type=row.effect;
+    const arrow=type.startsWith('arrow')&&type!=='arrow';
+    if(arrow)Object.assign(row,fx.arrowOptions(row));
     row.arrowSide ||= 'after';row.arrowSize ||= 'medium';
     samples=requestAnimationFrame(()=>{
       for(const tile of app.querySelectorAll('[data-sample]')){
@@ -80,9 +89,23 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
         '<h3>Performance</h3><div class="pair">'+number('fps','FPS cap',1,60)+number('quality','Resolution',.25,2)+'</div>';
     }else{
       html+=check('forceColor','Override Bricks base colours')+(row.forceColor?color('base','Background')+color('text','Label'):'')+
-        ((fx.groups.Fills[type]||fx.groups['Mask & ripple'][type]||['lift','glow','arrowBox','arrowCircle'].includes(type))?color('color','Effect colour'):'')+check('keepInk','Keep Bricks label colour')+(!row.keepInk?color('accent','Hover label colour'):'')+
+        ((fx.groups.Fills[type]||fx.groups['Mask & ripple'][type]||['lift','glow'].includes(type))?color('color','Effect colour'):'')+check('keepInk','Keep Bricks label colour')+(!row.keepInk?color('accent','Hover label colour'):'')+
         (fx.groups.Type[type]||type==='mask'?field('hoverLabel','Hover label (blank repeats original)'):'')+
-        (type.startsWith('arrow')&&type!=='arrow'?field('arrowSide','Arrow position',['after','before'])+field('arrowSize','Arrow size',['small','medium','large']):'')+
+        (arrow?'<h3>Arrow layout</h3>'+field('layout','Layout',['inline','inset','attached','detached','overlap','reveal'])+
+          field('arrowSide','Position',['after','before'])+check('swap','Switch sides on hover or focus')+
+          (!['attached','overlap'].includes(row.layout)?number('gap','Gap (px)',0,120):'')+
+          '<h3>Icon</h3>'+number('iconPx','Icon size (px)',4,128)+
+          '<label>Custom SVG (optional)<textarea rows="4" data-fx="svg" placeholder="Paste an SVG here">'+esc(row.svg)+'</textarea></label>'+
+          '<p>Leave blank for the arrow. Simple SVG paths and shapes use the icon colour. Scripts and external references are ignored.</p>'+
+          (row.layout==='inline'?'<p>Inline icons inherit the label colour.</p>':
+            field('shape','Container shape',['circle','rounded','square'])+
+            number('badgePx',row.layout==='inset'?'Container px (0 = auto)':'Container px (0 = button height)',0,200)+
+            color('badgeColor','Background')+color('iconColor','Icon colour')+
+            number('strokePx','Border width (px)',0,16)+color('borderColor','Border colour')+
+            '<h3>Hover styling</h3>'+color('badgeHover','Background')+color('iconHover','Icon colour'))+
+          '<h3>Animation</h3>'+field('motion','Icon motion',['slide','drop','double','extend','rotate','none'])+
+          '<div class="pair">'+number('angle','Rotation (°)',-360,360)+number('hoverAngle','Hover (°)',-360,360)+'</div>'+
+          field('ease','Ease',['expo.out','power2.out','sine.inOut','linear','back']):'')+
         (['sweep','edge'].includes(type)?field('direction','Enter from',['left','right','top','bottom']):'')+
         number('duration','Duration (seconds)',0,5)+
         (['arrow','magnet','lift','press','nudge'].includes(type)?number('strength','Strength',0,3):'')+
@@ -97,6 +120,10 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     if(key==='fx-pick')return pick(null,s=>{row.selector=s;mark();render();show();});
     if(key.startsWith('fx-type-')){
       row.effect=key.slice(8);
+      if(row.effect.startsWith('arrow')&&row.effect!=='arrow'){
+        const preset=fx.arrowOptions({effect:row.effect,color:row.color,accent:row.accent});
+        for(const k of ['layout','shape','angle','hoverAngle','motion'])row[k]=preset[k];
+      }
       if(kind==='buttons')row.keepInk=!!(fx.groups.Arrows[row.effect]||fx.groups.Type[row.effect]||fx.groups.Motion[row.effect]||['outline','shine'].includes(row.effect));
       mark();render();show();return;
     }
@@ -134,7 +161,7 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     if(el.dataset.swatch)el.nextElementSibling.value=el.value;
     if(el.previousElementSibling?.dataset.swatch && /^#[a-f0-9]{6}$/i.test(el.value))el.previousElementSibling.value=el.value;
     mark();
-    if(['keepInk','forceColor','texture','trigger'].includes(key))render();
+    if(['layout','keepInk','forceColor','texture','trigger'].includes(key))render();
     clearTimeout(timer);timer=setTimeout(show,160);
   }
   return {stop,screen,action,input,validate};
