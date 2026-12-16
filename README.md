@@ -12,6 +12,21 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 4. Choose GSAP Visual → Import JSON. Single timelines and Export All bundles import as drafts into a separate site-wide library. Set individual timelines to publish, then Save. Saving the library is separate from Bricks Save. Only import trusted files.
 5. Use the Live switch to test published timelines and the current enabled draft. Manual playback, scrubbing and closing the editor disable Live. WordPress Plugins → Check for updates enables a fresh check; native automatic updates are optional.
 
+## TinkerKit Forms · staging beta
+
+Search **TK Form** in the native Bricks elements panel. The starter form includes Name, Email, Message and Submit. Edit the parent to set the notification recipient (defaults to the site admin), message and optional **TK Submissions** storage. Entries are private, restricted to administrators and kept until manually removed. Check delivery on staging before relying on email.
+
+### Query-loop choice cards
+
+1. Add **TK Choice Group** inside the form. Set the field name to `product`, enter a label, choose radio or checkbox and optionally require a selection.
+2. Select its **TK Choice** child. Enable **Use query loop** on that element and choose your product posts. Use `{post_id}` as Value and `{post_title}` as Accessible label. For terms use the corresponding term tags. Each value must be unique within its group.
+3. Replace the sample text inside TK Choice with a dynamic heading, image and description. The whole card labels a native input; avoid nesting links or buttons in it. Style `%root%.is-selected`, `.is-disabled` and `.is-invalid`. Enable **Show native input** for a visible checkbox or radio.
+4. Test the published page. If the Bricks version does not expose or repeat custom-element loops, use a native Div with a query loop between TK Choice Group and TK Choice. Disable the choice's own loop. Render all options on the initial page; AJAX pagination for choices is not supported.
+
+**TK Field** supports text, email, telephone, number, date, URL, textarea and select. Use unique field names starting with a letter, without spaces. Conditional fields and groups accept a source field name and one exact value (not the label). Use an unconditional source. For multiple steps put fields inside sibling **TK Step** elements and add **TK Button** elements set to Next, Previous and Submit. Radio groups can advance automatically. **TK Message** provides custom success, error or sending feedback.
+
+The beta validates submitted fields server-side against the rendered choices. Form definitions are cached for seven days; keep page caches shorter and purge them if transients are cleared. Test validation, keyboard navigation, mail delivery and storage on your actual site. Basic spam controls are a honeypot and an IP throttle, not a full anti-spam service.
+
 ## WordPress admin bar
 
 Go to **Settings → TinkerKit** and select the roles that should not see the admin bar on the front end. Save Changes. Any selected role hides the bar for a multi-role user. No roles are selected by default. This does not change dashboard access or override users who already hide the bar.

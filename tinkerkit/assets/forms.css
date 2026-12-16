@@ -1,0 +1,10 @@
+[data-tkf-form] [hidden], [data-tkf-error]:empty, [data-tkf-status]:empty {display:none!important}
+:where([data-tkf-form],[data-tkf-field]) {display:flex;flex-direction:column;gap:.75em}
+:where([data-tkf-group]) {border:0;padding:0;margin:0;min-inline-size:0}
+:where([data-tkf-choice]) {display:flex;position:relative;cursor:pointer}
+[data-tkf-choice]:focus-within {outline:2px solid currentColor;outline-offset:3px}
+[data-tkf-choice].is-disabled {cursor:not-allowed}
+[data-tkf-choice]>.tk-sr-only {position:absolute!important;inline-size:1px!important;block-size:1px!important;clip-path:inset(50%);overflow:hidden;padding:0;margin:0}
+:where([data-tkf-error]) {color:#bd2929}
+:where([data-tkf-choice].is-selected) {outline:2px solid currentColor}
+:where([data-tkf-form] .tk-input) {width:100%}

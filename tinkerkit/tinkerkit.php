@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.5.0
+ * Version: 0.6.0-beta.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,11 +10,12 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.5.0';
+const VERSION = '0.6.0-beta.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
 require_once __DIR__ . '/includes/settings.php';
+require_once __DIR__ . '/includes/forms.php';
 require_once __DIR__ . '/includes/hotspots.php';
 require_once __DIR__ . '/includes/class-menu-item.php';
 require_once __DIR__ . '/includes/mega-menu.php';
@@ -28,6 +29,7 @@ function conflicting_plugin() {
 add_action( 'plugins_loaded', function () {
 	if ( conflicting_plugin() ) return;
 	Settings::init();
+	Forms::init();
 	TV_BMH_Bricks_Integration::init();
 	Mega_Menu::init();
 } );

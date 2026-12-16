@@ -20,6 +20,7 @@ jobs:
           for file in tinkerkit/assets/*.js; do node --check "$file"; done
           php tests/menus.php
           php tests/settings.php
+          php tests/forms.php
       - name: Publish WordPress package
         env:
           GH_TOKEN: ${{ github.token }}
