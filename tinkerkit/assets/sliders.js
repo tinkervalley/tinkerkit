@@ -4,6 +4,22 @@
   const order = ['desktop','tablet','landscape','portrait'];
   const pixels = value => parseFloat(value) || 0;
   const active = new Map();
+  // Only style properties belong in the From field, never tween controls or callbacks.
+  function inactiveStyles(source){
+    const styles={};
+    const aliases=['autoAlpha','x','y','z','xPercent','yPercent','scale','scaleX','scaleY','rotation','rotationX','rotationY','skewX','skewY'];
+    for(const line of (source||'').split('\n')){
+      const match=line.match(/^\s*([a-zA-Z][\w-]*|--[\w-]+)\s*:\s*(.+)$/);
+      if(!match)continue;
+      const [,name,raw]=match;
+      const value=raw.trim().replace(/^(['"])(.*)\1$/,'$2');
+      const cssName=name.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
+      if(value && (aliases.includes(name)||CSS.supports(cssName,value)||CSS.supports(cssName,'initial'))){
+        styles[name]=Number.isFinite(Number(value))?Number(value):value;
+      }
+    }
+    return styles;
+  }
   // Bricks generates ID selectors even for nested grid, typography and overlay
   // styles. Mirror those rules without giving the copies duplicate DOM IDs.
   function copyStyles(copies){
@@ -59,7 +75,7 @@
     if(max>stops.at(-1)+1) stops.push(max);
     return stops;
   };
-  function mount(el, config, rule, previous) {
+  function mount(el, config, rule, previous, viewport) {
     const saved = [];
     const events = new AbortController();
     const on = (node,type,fn,options={})=>node.addEventListener(type,fn,{...options,signal:events.signal});
@@ -162,6 +178,49 @@
       return stops.reduce((best,n,i)=>Math.abs(x-n)<Math.abs(x-stops[best])?i:best,0);
     }
     const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const factory=rule.inactive && window.TVGSAP?.sliderFactory?.(config.id,viewport);
+    const timelines=new Map();
+    const from=rule.inactive && !factory && window.gsap ? inactiveStyles(rule.inactiveFrom) : {};
+    const animate=Object.keys(from).length>0;
+    const effects=new Map();
+    function updateCard(card,index,current){
+      const selected=index===current;
+      card.toggleAttribute('data-slide-active',selected);
+      if(factory){
+        if(!selected && lastIndex!==-1 && index!==lastIndex)return;
+        if(!timelines.has(card))timelines.set(card,factory(card));
+        const tl=timelines.get(card);
+        if(lastIndex<0 || reduced())tl.pause().progress(selected?1:0);
+        else if(selected)tl.play();
+        else tl.reverse();
+        return;
+      }
+      if(!animate || (!selected && lastIndex!==-1 && index!==lastIndex))return;
+      let effect=effects.get(card);
+      if(!effect){
+        if(selected)return;
+        // A reversible style tween preserves the original inline values. Drive
+        // its progress separately so both directions use the chosen ease.
+        effect={style:window.gsap.to(card,{...from,paused:true,duration:1,ease:'none',lazy:false})};
+        effects.set(card,effect);
+      }
+      effect.motion?.kill();
+      const duration=lastIndex<0 || reduced()?0:rule.inactiveDuration??0.5;
+      const finish=()=>{
+        if(selected){
+          effect.style.revert();
+          effects.delete(card);
+        }
+      };
+      if(!duration){
+        effect.style.progress(selected?0:1);
+        finish();
+      }else{
+        effect.motion=window.gsap.to(effect.style,{
+          progress:selected?0:1,duration,ease:rule.inactiveEase||'expo.out',onComplete:finish
+        });
+      }
+    }
     function settle(target) {
       // Keep native snap disabled until we arrive, or it snaps back before the glide.
       cancelAnimationFrame(settleFrame);
@@ -195,8 +254,8 @@
       const offset=looping?logicalStops[current]-origin:x;
       el.style.setProperty('--tk-slider-progress',String(max?Math.min(1,offset/max):0));
       if(current!==lastIndex) {
-        cards.forEach((card,i)=>card.toggleAttribute('data-slide-active',current===i));
-        copies.forEach((card,i)=>card.toggleAttribute('data-slide-active',current===i%cards.length));
+        cards.forEach((card,i)=>updateCard(card,i,current));
+        copies.forEach((card,i)=>updateCard(card,i%cards.length,current));
         buttons.forEach((button,i)=>button.setAttribute('aria-current',String(i%logicalStops.length===current)));
         lastIndex=current;
       }
@@ -342,6 +401,17 @@
       return period-x<1?0:x;
     }
     active.set(el,{offset,stop(){
+      for(const tl of timelines.values()){
+        tl.revert();
+        tl.data.releaseFlips();
+        tl.data.splits.forEach(split=>split.revert());
+      }
+      timelines.clear();
+      for(const effect of effects.values()){
+        effect.motion?.kill();
+        effect.style.revert();
+      }
+      effects.clear();
       clearTimeout(idle);
       events.abort();cancelAnimationFrame(scrollFrame);
       cancelAnimationFrame(settleFrame);
@@ -366,13 +436,14 @@
     if(!configs.length)return;
     const bp=breakpoint();
     for(const config of configs) {
-      const rule=order.slice(0,order.indexOf(bp)+1).reverse().map(k=>config.rules[k]).find(Boolean);
+      const viewport=order.slice(0,order.indexOf(bp)+1).reverse().find(k=>config.rules[k]);
+      const rule=config.rules[viewport];
       if(!rule?.enabled || !config.selector)continue;
       let nodes;
       try { nodes=document.querySelectorAll(config.selector); } catch { continue; }
       for(const el of nodes) {
         if(active.has(el) || !(el instanceof HTMLElement) || el===document.body || el===document.documentElement || el.closest('[data-tk-copy]'))continue;
-        mount(el,config,rule,positions.get(el));
+        mount(el,config,rule,positions.get(el),viewport);
       }
     }
     observer ||= new MutationObserver(records=>{
@@ -390,6 +461,7 @@
     cancelAnimationFrame(frame);frame=requestAnimationFrame(refresh);
   }
   window.TVKitSliders = {
+    inactiveStyles,
     apply(items) { configs=items;refresh(); },
     reset(){configs=[];clear();},
     refresh:schedule
@@ -402,5 +474,6 @@
   });
   const boot=()=>window.TVKitSliders.apply(window.TVKitSliderConfig || []);
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});
+  else if(!window.TVGSAP && window.TVGSAP_CONFIG?.some(c=>c.sliderCard))document.addEventListener('tv-gsap:ready',boot,{once:true});
   else boot();
 })();

@@ -38,7 +38,7 @@
     const entries = library.items.filter(i=>i.config.enabled && (i.status==='publish' || i===item))
       .map(i=>({...i.config,id:i.id,name:i.title}));
     try {
-      api.activate(entries);
+      api.activate(entries,library.sliders.filter(s=>entries.some(c=>c.sliderCard?.id===s.id)));
       liveApi = api;
       message(entries.length ? 'Live · published timelines and current selection' : 'No enabled timelines to preview.');
     } catch(error) {
@@ -208,9 +208,10 @@ Back: data-menu-back="products"</pre>
     const t = item.config.trigger;
     const click = t.type === 'click' || (t.type === 'hover' && t.hoverFallback && t.hoverFallback !== 'none');
     return field('item.title','Timeline name') +
-      '<div class="pair">'+field('item.status','On save',['draft','publish'])+(item.config.menuRole?'':field('c.condition','Screen',screens))+'</div>'+
+      '<div class="pair">'+field('item.status','On save',['draft','publish'])+(item.config.menuRole||item.config.sliderCard?'':field('c.condition','Screen',screens))+'</div>'+
       check('c.enabled','Enabled') + '<h3>Trigger</h3>' +
-      (item.config.menuRole ? '<p>Menu Builder · '+esc(item.config.menuSet)+' · '+esc(item.config.menuRole)+' · Managed click interaction. Edit the animation steps below.</p>' :
+      (item.config.sliderCard ? '<p>Slider · '+esc(item.config.sliderCard.id)+' · '+esc(item.config.sliderCard.viewport)+'</p><p>Each card is its own trigger. The timeline plays to the Bricks design on activation and reverses on exit. Use trigger | &amp; for the card or children for its contents. Live follows the canvas viewport and slider inheritance. Publish both the slider and this timeline.</p>' :
+      item.config.menuRole ? '<p>Menu Builder · '+esc(item.config.menuSet)+' · '+esc(item.config.menuRole)+' · Managed click interaction. Edit the animation steps below.</p>' :
       field('t.type','Event',['load','hover','click','scroll','dblclick','focus','custom','manual']) +
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
       check('t.separate','Handle triggers separately')) +
@@ -355,7 +356,18 @@ Back: data-menu-back="products"</pre>
     moving=null;mark();list();
   });
   let moduleName = 'home';
-  const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
+  const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick,openTimeline(existing,draft){
+    const entry=existing||normalize({...draft,id:id(),status:'draft'});
+    if(!existing){
+      if(!library.folders.includes(entry.folder))library.folders.push(entry.folder);
+      library.items.unshift(entry);
+      mark();
+    }
+    filter='';collapsed.delete(entry.folder);
+    showModule('visual');
+    changeView(entry);
+    if(!existing)message('Slider draft created. Save to keep it.');
+  }});
   const hotspots=window.TVKitHotspotEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const menuBuilder = window.TinkerKitMenus({esc,button,canvas,defaults,create(drafts){
     if (drafts.some(d=>library.items.some(i=>i.config.menuSet===d.config.menuSet && i.config.menuRole===d.config.menuRole))) {
@@ -388,7 +400,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="hotspots"><b>◎</b><span>Image Hotspots<small>Interactive pins &amp; guided tours</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.4.0</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.4.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }

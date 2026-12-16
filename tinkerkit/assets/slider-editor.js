@@ -1,11 +1,29 @@
 (() => {
   'use strict';
-  window.TVKitSliderEditor=({app,esc,button,canvas,mark,render,library,message,pick})=>{
+  window.TVKitSliderEditor=({app,esc,button,canvas,mark,render,library,message,pick,openTimeline})=>{
     const viewports={desktop:'Desktop · 992+',tablet:'Tablet · 768–991',landscape:'Landscape · 478–767',portrait:'Portrait · ≤477'};
     const keys=Object.keys(viewports);
     let current, viewport='portrait', live=false;
     const items=()=>library().sliders;
     const rule=()=>keys.slice(0,keys.indexOf(viewport)+1).reverse().map(k=>current.rules[k]).find(Boolean);
+    const boundIds=new WeakMap();
+    const boundId=()=>boundIds.get(current)??current.id;
+    const linked=()=>library().items.find(i=>i.config.sliderCard?.id===boundId() && i.config.sliderCard.viewport===viewport);
+    function updateBinding(key,value){
+      const old=boundId();
+      current[key]=value;
+      // Do not take another slider's timeline while typing a partial ID.
+      if(key==='id' && (!value || items().some(s=>s!==current && s.id===value))){
+        boundIds.set(current,old);
+        return;
+      }
+      for(const item of library().items){
+        if(item.config.sliderCard?.id!==old)continue;
+        if(key==='id')item.config.sliderCard.id=value;
+        else item.config.trigger.selector=':is('+value+') > *';
+      }
+      if(key==='id')boundIds.delete(current);
+    }
     const checkbox=(key,text,checked)=>`<label class="check"><input data-slider="${key}" type="checkbox" ${checked?'checked':''}>${text}</label>`;
     const field=(key,title,value)=>`<label>${title}<input data-slider="${key}" value="${esc(value)}"></label>`;
     function stop() {
@@ -15,12 +33,27 @@
       if(toggle)toggle.checked=false;
     }
     function validate() {
+      const published=new Set();
+      for(const item of library().items){
+        const card=item.config.sliderCard;
+        if(!card || !item.config.enabled || item.status!=='publish')continue;
+        const key=card.id+':'+card.viewport;
+        if(published.has(key))throw Error('Only publish one card timeline for '+key+'.');
+        published.add(key);
+      }
       const ids=new Set(),selectors=new Set();
       for(const slider of items()) {
         if(!/^[a-zA-Z0-9_-]+$/.test(slider.id)||ids.has(slider.id))throw Error('Use a unique slider ID with letters, digits, - or _.');
         if(!slider.selector.trim()||selectors.has(slider.selector.trim()))throw Error('Choose a unique container selector for '+slider.id+'.');
         try {document.querySelector(slider.selector);}catch{throw Error('Invalid selector for '+slider.id+'.');}
-        for(const r of Object.values(slider.rules))if(!(r.count>=1&&r.count<=100))throw Error('Cards per view must be between 1 and 100.');
+        for(const r of Object.values(slider.rules)){
+          if(!(r.count>=1&&r.count<=100))throw Error('Cards per view must be between 1 and 100.');
+          if(!r.inactive)continue;
+          if(!r.inactiveFrom?.trim() || r.inactiveFrom.split('\n').some(line=>line.trim()&&!/^\s*(?:[a-zA-Z][\w-]*|--[\w-]+)\s*:\s*\S/.test(line))){
+            throw Error(slider.id+': enter one inactive property per line, for example height: 180px.');
+          }
+          if(!(r.inactiveDuration>=0 && r.inactiveDuration<=60))throw Error('Inactive card duration must be between 0 and 60 seconds.');
+        }
         selectors.add(slider.selector.trim());ids.add(slider.id);
       }
     }
@@ -59,6 +92,13 @@
             '<label>Scrolling<select data-slider="snap"><option value="true">Snap one card</option><option value="false" '+(!r.snap?'selected':'')+'>Free scroll</option></select></label>'+
             '<label>Extend through gutters<select data-slider="edge">'+['contained','left','right','both'].map((v,i)=>'<option value="'+v+'" '+(v===r.edge?'selected':'')+'>'+['Contained','Left edge','Right edge','Both edges'][i]+'</option>').join('')+'</select></label>'+
             checkbox('loop','Seamless loop',r.loop)+
+            checkbox('inactive','Animate inactive cards',r.inactive)+
+            (r.inactive?'<label>From properties<textarea rows="4" data-slider="inactiveFrom" placeholder="height: 180px&#10;opacity: 0.6">'+esc(r.inactiveFrom)+'</textarea></label>'+
+              '<p>One property per line. The leading card returns to its Bricks styles. Try height: 180px or scaleY: 0.85. Avoid changing widths or gaps.</p>'+
+              '<label>Duration (seconds)<input type="number" min="0" max="60" step="any" data-slider="inactiveDuration" value="'+esc(r.inactiveDuration)+'"></label>'+
+              field('inactiveEase','Ease',r.inactiveEase)+
+              (inherit?'':button('slider-timeline',linked()?'Open GSAP timeline':'Generate GSAP timeline','accent')+
+              '<p>The From step sets the inactive look. It plays when the card becomes active and reverses when it leaves. A published timeline replaces these settings on the site. Use GSAP Visual → Live to preview its edits.</p>'):'')+
             checkbox('mouse','Mouse drag',r.mouse)+checkbox('touch','Touch swipe',r.touch)+checkbox('bar','Show scrollbar',r.bar)+checkbox('dots','Pagination dots',r.dots)+
             (r.touch && r.snap ? '<details class="guide"><summary>Advanced settings</summary>'+
               checkbox('jsSwipe','Use JavaScript for touch snapping',r.jsSwipe)+
@@ -71,6 +111,27 @@
         ${button('slider-remove','Delete slider','danger')}`;
     }
     function action(key) {
+      if(key==='slider-timeline'){
+        validate();
+        const existing=linked();
+        if(existing)return openTimeline(existing);
+        const r=rule();
+        const api=canvas()?.contentWindow.TVKitSliders;
+        if(!api)throw Error('Wait for the Bricks canvas before generating a timeline.');
+        const styles=api.inactiveStyles(r.inactiveFrom);
+        if(!Object.keys(styles).length)throw Error('Enter a valid CSS or GSAP property first.');
+        const ease=r.inactiveEase||'expo.out';
+        return openTimeline(null,{
+          title:(current.name||current.id)+' · '+viewports[viewport].split(' · ')[0]+' · Active card',
+          folder:'Sliders',
+          config:{
+            sliderCard:{id:current.id,viewport},
+            trigger:{type:'manual',selector:':is('+current.selector+') > *',separate:true},
+            steps:[{method:'from',name:'Inactive → active',position:0,targets:[{scope:'trigger',selector:'&'}],
+              toVars:{...styles,duration:r.inactiveDuration,ease,easeReverse:ease}}]
+          }
+        });
+      }
       stop();
       if(key==='slider-new'){
         const base={enabled:true,count:1.2,edge:'contained',auto:false,snap:true,loop:false,mouse:true,touch:true,jsSwipe:false,bar:false,dots:false};
@@ -85,7 +146,7 @@
         if(!confirm('Remove this slider on Save?'))return;
         items().splice(items().indexOf(current),1);current=null;mark();
       }else if(key==='slider-pick') {
-        pick(null,selector=>{current.selector=selector;mark();render();preview();});return;
+        pick(null,selector=>{updateBinding('selector',selector);mark();render();preview();});return;
       }
       render();app.querySelector('.fields').scrollTop=0;
       if(current)preview();
@@ -96,10 +157,17 @@
       if(key==='preview'){if(!value){stop();message('Preview off.');return;}live=true;}
       else if(key==='viewport')viewport=value;
       else {
+        if(key==='inactive' && value){
+          rule().inactiveFrom ??= 'opacity: 0.55';
+          rule().inactiveDuration ??= 0.5;
+          rule().inactiveEase ??= 'expo.out';
+        }
         if(key==='inherit') {
           if(value)delete current.rules[viewport];
           else current.rules[viewport]={...rule()};
-        } else if(['name','selector','id','published'].includes(key))current[key]=value;
+        } else if(['id','selector'].includes(key)){
+          updateBinding(key,value);
+        } else if(['name','published'].includes(key))current[key]=value;
         else rule()[key]=key==='snap'?value==='true':value;
         mark();
       }
@@ -107,7 +175,7 @@
         const code=app.querySelector('.guide pre');
         code.textContent='data-slider-prev="'+value+'"\ndata-slider-next="'+value+'"'+(rule().dots?'\ndata-slider-dots="'+value+'"':'');
       }
-      if(['enabled','viewport','inherit','auto','dots','snap','touch'].includes(key))render();
+      if(['enabled','viewport','inherit','auto','dots','snap','touch','inactive'].includes(key))render();
       preview();
     }
     return {screen,action,input,validate,stop,preview};

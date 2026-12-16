@@ -587,7 +587,7 @@
     // before the browser has an opportunity to paint the unanimated state.
     document.documentElement.classList.remove('tv-gsap-loading');
     const enabled=configs.filter(config=>config && config.enabled!==false);
-    enabled.filter(config=>!config.menuRole).forEach(register);
+    enabled.filter(config=>!config.menuRole && !config.sliderCard).forEach(register);
     registerMenus(enabled.filter(config=>config.menuRole));
     startObserver();
     document.dispatchEvent(new CustomEvent('tv-gsap:ready', {detail: {registry}}));
@@ -596,6 +596,7 @@
   function nodeContainsTrigger(node) {
     if (!(node instanceof Element)) return false;
     return configs.some((config) => {
+      if(config.sliderCard)return false;
       const selector = config.trigger?.selector;
       if (!selector) return false;
       try { return node.matches(selector) || Boolean(node.querySelector(selector)); }
@@ -614,6 +615,13 @@
   }
 
   window.TVGSAP = {
+    // Slider owns card lifetimes, including loop copies and breakpoint rebuilds.
+    sliderFactory(id,viewport){
+      const config=configs.find(c=>c.enabled!==false && c.sliderCard?.id===id && c.sliderCard.viewport===viewport);
+      if(!config)return null;
+      const matches=screenMatches();
+      return card=>buildTimeline(config,card,null,matches);
+    },
     get(nameOrId, index = 0) { return registry.get(String(nameOrId))?.[index] || null; },
     getAll(nameOrId) { return registry.get(String(nameOrId)) || []; },
     play(nameOrId) { this.getAll(nameOrId).forEach((timeline) => timeline.play()); },
@@ -652,6 +660,17 @@
     }
   };
 
+  function screenMatches(){
+    return {
+      desktop: matchMedia('(min-width: 992px)').matches,
+      aboveMobile: matchMedia('(min-width: 768px)').matches,
+      tablet: matchMedia('(min-width: 768px) and (max-width: 991px)').matches,
+      tabletDown: matchMedia('(max-width: 991px)').matches,
+      mobileLandscape: matchMedia('(min-width: 478px) and (max-width: 767px)').matches,
+      mobileDown: matchMedia('(max-width: 767px)').matches,
+      mobilePortrait: matchMedia('(max-width: 477px)').matches
+    };
+  }
   if (editor) {
     let timelines = [];
     const preventNavigation = event => {
@@ -660,6 +679,7 @@
     const reset = () => {
       if (live) {
         live = false;
+        window.TVKitSliders?.reset();
         document.removeEventListener('click',preventNavigation,true);
         window.TVGSAP.destroy();
         configs.length = 0;
@@ -672,7 +692,7 @@
       timelines = [];
     };
     window.TVGSAPPreview = {
-      activate(entries) {
+      activate(entries,sliders=[]) {
         reset();
         live = true;
         document.addEventListener('click',preventNavigation,true);
@@ -682,6 +702,7 @@
             config.trigger.continueLink = false;
             configs.push(config);
           }
+          if(sliders.length)window.TVKitSliders?.apply(structuredClone(sliders));
           init();
           window.TVGSAP.refresh();
         } catch (error) {
@@ -708,20 +729,12 @@
       play(config) {
         reset();
         const triggers = triggerElements(config);
-        const matches = {
-          desktop: matchMedia('(min-width: 992px)').matches,
-          aboveMobile: matchMedia('(min-width: 768px)').matches,
-          tablet: matchMedia('(min-width: 768px) and (max-width: 991px)').matches,
-          tabletDown: matchMedia('(max-width: 991px)').matches,
-          mobileLandscape: matchMedia('(min-width: 478px) and (max-width: 767px)').matches,
-          mobileDown: matchMedia('(max-width: 767px)').matches,
-          mobilePortrait: matchMedia('(max-width: 477px)').matches
-        };
+        const matches = screenMatches();
         if (!conditionMatches(config.condition, matches)) return 'The timeline is outside its configured screen size.';
         if (!triggers.length) return 'No trigger matches this page.';
         const manual = {...config, trigger: {...config.trigger, type: 'manual'}};
         // Expanding every flex item together hides the effect of a single hover.
-        const single = config.menuRole || !config.trigger?.separate || config.trigger.type === 'hover';
+        const single = config.sliderCard || config.menuRole || !config.trigger?.separate || config.trigger.type === 'hover';
         const previewTriggers = single ? triggers.slice(0, 1) : triggers;
         const seenTargets = new Set();
         previewTriggers.forEach((trigger) => {

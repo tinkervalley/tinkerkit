@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.4.0
+ * Version: 0.4.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,10 +10,11 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
+require_once __DIR__ . '/includes/settings.php';
 require_once __DIR__ . '/includes/hotspots.php';
 require_once __DIR__ . '/includes/class-menu-item.php';
 require_once __DIR__ . '/includes/mega-menu.php';
@@ -26,6 +27,7 @@ function conflicting_plugin() {
 }
 add_action( 'plugins_loaded', function () {
 	if ( conflicting_plugin() ) return;
+	Settings::init();
 	TV_BMH_Bricks_Integration::init();
 	Mega_Menu::init();
 } );
@@ -55,6 +57,14 @@ function clean_sliders( $rows ) {
 			$rules[$key] = array( 'edge' => $r['edge'], 'count' => (float) $count );
 			$rules[$key]['jsSwipe'] = true === ( $r['jsSwipe'] ?? false );
 			$rules[$key]['loop'] = true === ( $r['loop'] ?? false );
+			$rules[$key]['inactive'] = true === ( $r['inactive'] ?? false );
+			if ( isset( $r['inactiveFrom'] ) || $rules[$key]['inactive'] ) {
+				$duration = $r['inactiveDuration'] ?? 0.5;
+				if ( ! is_numeric( $duration ) || $duration < 0 || $duration > 60 ) return false;
+				$rules[$key]['inactiveDuration'] = (float) $duration;
+				$rules[$key]['inactiveEase'] = sanitize_text_field( $r['inactiveEase'] ?? 'expo.out' );
+				$rules[$key]['inactiveFrom'] = sanitize_textarea_field( $r['inactiveFrom'] ?? '' );
+			}
 			foreach ( array( 'enabled','auto','snap','mouse','touch','bar','dots' ) as $flag ) {
 				$rules[$key][$flag] = ! empty( $r[$flag] );
 			}
@@ -151,8 +161,15 @@ function assets() {
 		return ! empty( $slider['published'] );
 	} ) );
 	if ( $preview || $sliders ) {
+		$slider_deps = array();
+		if ( $preview || array_filter( $sliders, static function ( $slider ) {
+			return in_array( true, array_column( $slider['rules'], 'inactive' ), true );
+		} ) ) {
+			wp_enqueue_script( 'gsap', $url . 'vendor/gsap/gsap.min.js', array(), '3.15.0', true );
+			$slider_deps[] = 'gsap';
+		}
 		wp_enqueue_style( 'tvkit-sliders', $url . 'assets/sliders.css', array(), VERSION );
-		wp_enqueue_script( 'tvkit-sliders', $url . 'assets/sliders.js', array(), VERSION, true );
+		wp_enqueue_script( 'tvkit-sliders', $url . 'assets/sliders.js', $slider_deps, VERSION, true );
 		wp_add_inline_script( 'tvkit-sliders', 'window.TVKitSliderConfig=' . wp_json_encode( $sliders, $json ) . ';', 'before' );
 	}
 	$hotspots = $preview ? array() : array_values( array_filter( library()['hotspots'] ?? array(), static function ( $map ) {

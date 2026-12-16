@@ -12,6 +12,10 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 4. Choose GSAP Visual → Import JSON. Single timelines and Export All bundles import as drafts into a separate site-wide library. Set individual timelines to publish, then Save. Saving the library is separate from Bricks Save. Only import trusted files.
 5. Use the Live switch to test published timelines and the current enabled draft. Manual playback, scrubbing and closing the editor disable Live. WordPress Plugins → Check for updates enables a fresh check; native automatic updates are optional.
 
+## WordPress admin bar
+
+Go to **Settings → TinkerKit** and select the roles that should not see the admin bar on the front end. Save Changes. Any selected role hides the bar for a multi-role user. No roles are selected by default. This does not change dashboard access or override users who already hide the bar.
+
 ## Workspace and folders
 
 The toolbar button hides and reopens the same screen during a Bricks session. Closing resets live playback but keeps unsaved changes. Save before leaving or reloading the page.
@@ -19,6 +23,12 @@ The toolbar button hides and reopens the same screen during a Bricks session. Cl
 In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a timeline onto a folder or back to Unfiled. Click a folder to collapse it. Right-click a timeline or folder to rename it; Enter or clicking away accepts the name, Escape cancels. Removing a folder keeps its timelines. Save persists the library and Export All includes folders.
 
 ## Sliders
+
+**Generate GSAP timeline** turns the current viewport’s inactive settings into a draft in GSAP Visual → Sliders. Select the Inactive → active step: its From properties describe the inactive state, and its target is the individual card (trigger | &). Add a second From animation with scope Children and selector .title to reveal a heading inside each active card. The timeline plays when a card becomes active and reverses when it stops being active. In Live mode, set the Bricks canvas to the matching viewport. Inheriting viewports use the parent rule’s timeline.
+
+Save to keep the draft. Publish both the slider and timeline with Animate inactive cards enabled to use your edits on the site. Until the timeline is published, the slider uses its own fields. Open GSAP timeline reopens the same draft without overwriting edits. To use only the slider fields again, return the timeline to Draft.
+
+**Animate inactive cards** is optional per viewport. Enter one GSAP From property per line, for example `height: 180px` and `opacity: 0.6`. The card at the nearest slider stop returns to its normal Bricks styling. The others animate to these values. For a 1.5-card layout, set the active height in Bricks, check that min-height allows shrinking, and use center alignment for even space above and below. Use `scaleY: 0.85` to shrink visually without reflow. Avoid width, spacing or horizontal offsets that move snap positions.
 
 1. Choose Sliders → + Slider. Type a unique container selector or pick the parent of your cards. All direct visible children are slides. Keep navigation outside that container. Set the gap and alignment in Bricks; stretch with automatic card heights for equal heights.
 2. Desktop (992px+) keeps the native layout by default. Tablet (768–991), landscape (478–767) and portrait (≤477) start at 2.5, 1.5 and 1.2 cards. Inherit copies the nearest larger viewport's behavior until overridden. Preview applies the chosen settings at the current canvas width; use Bricks responsive controls to change that width.

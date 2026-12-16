@@ -19,7 +19,52 @@ const base='tinkerkit/assets/';
     }};
     await page.evaluate(config=>window.TVKitSliderConfig=[config],settings);
     await page.addStyleTag({path:base+'sliders.css'});
+    await page.addScriptTag({path:'tinkerkit/vendor/gsap/gsap.min.js'});
     await page.addScriptTag({path:base+'sliders.js'});
+    await page.addStyleTag({content:'main.test article{height:240px}'});
+    await page.evaluate(config=>{
+      document.querySelector('main').classList.add('test');
+      Object.assign(config.rules.portrait,{count:1.5,inactive:true,inactiveFrom:'height: 170px\nopacity: 0.5',inactiveDuration:0.2});
+      TVKitSliders.apply([config]);
+    },settings);
+    const styles=()=>page.locator('article').evaluateAll(rows=>rows.map(el=>[el.offsetHeight,el.style.opacity]));
+    assert.deepEqual(await styles(),[[240,''],[170,'0.5'],[170,'0.5'],[170,'0.5']]);
+    await page.click('[data-slider-next]');
+    await page.waitForSelector('article:nth-child(2)[data-slide-active]');
+    assert.deepEqual((await styles()).slice(0,2),[[170,'0.5'],[240,'']]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.click('[data-slider-prev]');
+    await page.waitForSelector('article:first-child[data-slide-active]');
+    await page.waitForFunction(()=>document.querySelector('article').style.height==='');
+    assert.deepEqual((await styles()).slice(0,2),[[240,''],[170,'0.5']]);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(()=>{
+      window.TVGSAP_CONFIG=[{id:'test',sliderCard:{id:'products',viewport:'portrait'},
+        trigger:{type:'manual',selector:'.cards > *'},steps:[
+          {method:'from',targets:[{scope:'trigger',selector:'&'}],toVars:{height:'185px',opacity:.35,duration:.15}},
+          {method:'from',targets:[{scope:'children',selector:'a'}],toVars:{opacity:.6,duration:.15}}
+        ]}];
+    });
+    await page.addScriptTag({path:base+'runtime.js'});
+    await page.evaluate(config=>{
+      Object.assign(config.rules.portrait,{inactive:true,inactiveFrom:'opacity: 0.1',count:1.5});
+      TVKitSliders.apply([config]);
+    },settings);
+    await page.waitForFunction(()=>document.querySelector('article:nth-child(2)').style.opacity==='0.35',{},{timeout:2500});
+    assert.equal((await styles())[1][0],185);
+    await page.click('[data-slider-next]');
+    await page.waitForSelector('article:nth-child(2)[data-slide-active]');
+    assert.equal((await styles())[0][1],'0.35');
+    assert.equal((await styles())[1][0],240);
+    assert.equal(await page.locator('article:first-child a').evaluate(el=>el.style.opacity),'0.6');
+    await page.click('[data-slider-prev]');
+    await page.waitForSelector('article:first-child[data-slide-active]');
+    await page.evaluate(config=>{
+      TVKitSliders.reset();
+      document.querySelector('main').classList.remove('test');
+      TVKitSliders.apply([config]);
+    },settings);
+    assert.equal(await page.locator('article[style*="height:"]').count(),0);
     const metrics=()=>page.evaluate(()=>{
       const el=document.querySelector('main'), box=el.getBoundingClientRect(),cards=[...el.children].map(c=>c.getBoundingClientRect());
       return {left:box.left,right:box.right,x:cards[0].left,width:cards[0].width,heights:cards.map(c=>c.height),
