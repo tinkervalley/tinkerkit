@@ -75,8 +75,14 @@ nav strong{margin-left:12px}
 .ruler{height:29px;margin-left:180px;position:sticky;top:0;background:#1c222b;cursor:crosshair;z-index:3;touch-action:none}
 .ruler span{position:absolute;padding:6px;color:#a5afbd;font:11px monospace;border-left:1px solid #485261}
 .lane{height:38px;position:relative;border-top:1px solid #292f38}
-.lane button{position:sticky;left:0;width:180px;text-align:left;overflow:hidden;text-overflow:ellipsis;background:#1b2028;height:100%;border:none;border-radius:0;z-index:2}
-.selected button{color:var(--accent);background:#293733}
+.lane-label{display:flex;align-items:center;position:sticky;left:0;width:180px;background:#1b2028;height:100%;padding-right:4px;z-index:2}
+.lane-label button{background:transparent;border:0}
+.lane-label [data-index]{flex:1;min-width:0;height:100%;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.lane-label [data-step-action]{display:grid;place-items:center;padding:6px;color:#b4bfce}
+.lane-label svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.lane-label button:hover,.lane-label button:focus-visible{background:#343a46;color:var(--accent)}
+.lane-label [data-step-action=remove]:is(:hover,:focus-visible){color:#ffa7a7}
+.selected .lane-label{color:var(--accent);background:#293733}
 .bar{position:absolute;top:6px;background:#88b9fc;height:25px;color:#10171c;border-radius:4px;font:11px/25px monospace;cursor:grab;overflow:hidden;white-space:nowrap;text-indent:7px;user-select:none;touch-action:none}
 .bar.from{background:#b19afa}.bar.flip{background:#f8ba7f}.bar.fromTo{background:#77d7ca}
 .selected .bar{outline:1px solid white}

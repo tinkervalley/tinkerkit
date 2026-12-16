@@ -587,7 +587,7 @@
     // before the browser has an opportunity to paint the unanimated state.
     document.documentElement.classList.remove('tv-gsap-loading');
     const enabled=configs.filter(config=>config && config.enabled!==false);
-    enabled.filter(config=>!config.menuRole && !config.sliderCard).forEach(register);
+    enabled.filter(config=>!config.menuRole && !config.sliderCard && !config.stickyHeader).forEach(register);
     registerMenus(enabled.filter(config=>config.menuRole));
     startObserver();
     document.dispatchEvent(new CustomEvent('tv-gsap:ready', {detail: {registry}}));
@@ -600,7 +600,7 @@
     const known = new Map();
     for (const config of configs) {
       const selector = config?.trigger?.selector;
-      if (!selector || config.enabled === false || config.sliderCard || known.has(selector)) continue;
+      if (!selector || config.enabled === false || config.sliderCard || config.stickyHeader || known.has(selector)) continue;
       known.set(selector, new WeakSet(safeQuery(document, selector)));
     }
     if (!known.size) return;
@@ -633,6 +633,10 @@
   }
 
   window.TVGSAP = {
+    headerTimeline(el,role,config=configs.find(c=>c.stickyHeader===role && c.enabled!==false)){
+      if(!config)return null;
+      return buildTimeline({...config,trigger:{...config.trigger,type:'manual'}},el,null,screenMatches());
+    },
     // Slider owns card lifetimes, including loop copies and breakpoint rebuilds.
     sliderFactory(id,viewport){
       const config=configs.find(c=>c.enabled!==false && c.sliderCard?.id===id && c.sliderCard.viewport===viewport);
@@ -698,6 +702,7 @@
       if (live) {
         live = false;
         window.TVKitSliders?.reset();
+        window.TVKitHeader?.reset();
         document.removeEventListener('click',preventNavigation,true);
         window.TVGSAP.destroy();
         configs.length = 0;
@@ -710,7 +715,7 @@
       timelines = [];
     };
     window.TVGSAPPreview = {
-      activate(entries,sliders=[]) {
+      activate(entries,sliders=[],header=null) {
         reset();
         live = true;
         document.addEventListener('click',preventNavigation,true);
@@ -721,6 +726,7 @@
             configs.push(config);
           }
           if(sliders.length)window.TVKitSliders?.apply(structuredClone(sliders));
+          if(header)window.TVKitHeader?.apply(structuredClone(header));
           init();
           window.TVGSAP.refresh();
         } catch (error) {

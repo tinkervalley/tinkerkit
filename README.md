@@ -2,7 +2,7 @@
 
 [Try the interactive demos](https://tinkervalley.github.io/tinkerkit/) · [Download the WordPress ZIP](https://github.com/tinkervalley/tinkerkit/releases/latest/download/tinkerkit.zip)
 
-A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Menu Builder, Sliders and Image Hotspots.
+A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Menu Builder, Sticky Header, Sliders and Image Hotspots.
 
 ## Install on staging
 
@@ -21,6 +21,24 @@ Go to **Settings → TinkerKit** and select the roles that should not see the ad
 The toolbar button hides and reopens the same screen during a Bricks session. Closing resets live playback but keeps unsaved changes. Save before leaving or reloading the page.
 
 In GSAP Visual, choose **+ Folder**, enter a name, then press Enter. Drag a timeline onto a folder or back to Unfiled. Click a folder to collapse it. Right-click a timeline or folder to rename it; Enter or clicking away accepts the name, Escape cancels. Removing a folder keeps its timelines. Save persists the library and Export All includes folders.
+
+Use the duplicate and trash icons beside an animation name in the bottom timeline to edit just that row. To delete a whole timeline, go back to its timeline settings and choose **Delete timeline**.
+
+## Sticky Header
+
+Choose **Generate scroll timeline** to create a draft in **GSAP Visual → Sticky Header**. Use **Open scroll timeline** to return to it without overwriting changes. The header selector and both offsets stay in Sticky Header.
+
+Under **Viewport offsets**, set Scroll and Hide independently for desktop (992px+), tablet (768–991px), mobile landscape (478–767px) and mobile portrait (up to 477px). Blank fields inherit the defaults; zero is valid. In GSAP Visual, duplicate a step and set each copy’s **Screen** to a different range. The frontend and Live canvas switch offsets and animation steps automatically when the viewport crosses a breakpoint. No timeline regeneration is needed.
+
+For example, add a To animation with scope **Children**, selector `.site-logo`, position `0`, and `scale: 0.8` to shrink just the logo alongside the header. Use **Trigger** with `&` for the header itself. Test by scrolling the Bricks canvas in Live mode. The timeline plays beyond the style offset and reverses on return.
+
+With **Hide on scroll down** enabled, choose **Generate hide/reveal timeline**. Its default To animation moves the header up by its own height (`yPercent: -100`). Duration applies both ways; Ease controls hiding and Reverse ease controls revealing. Edit or replace the animation in GSAP Visual. Avoid animating the same property on the same target in both timelines.
+
+Publish Sticky Header and each timeline you want to use. Existing beta headers keep their previous hide behavior until the first hide/reveal timeline is published. After that, unpublishing that timeline stops the animation.
+
+Pick the outer header (usually `#brx-header`). If Bricks already controls its positioning, turn off sticky positioning in TinkerKit. Preview by scrolling the canvas, then enable the controller and save for the frontend.
+
+The scrolled style stays in effect beyond the first offset (default 40px), even when scrolling stops. Optionally hide on downward scroll past a second offset (default 150px). Scroll up to reveal the header. Keyboard focus inside the header or an open TinkerKit menu keeps it visible.
 
 ## Sliders
 

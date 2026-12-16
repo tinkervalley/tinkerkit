@@ -107,6 +107,15 @@ $slider['rules']['desktop']['count'] = 0;
 check_value( TinkerValley\Kit\clean_sliders( array($slider) ), false );
 echo "Slider settings checks passed.\n";
 function sanitize_textarea_field( $s ) { return strip_tags( $s ); }
+$header = array('selector'=>'#brx-header','published'=>true,'hide'=>true,'top'=>'','scrolled'=>'opacity: 0.8','ease'=>'expo.out','duration'=>0.35,'offset'=>40,'hideOffset'=>160);
+check_value( TinkerValley\Kit\clean_header( $header )['duration'], 0.35 );
+$header['offsets'] = array( 'tablet'=>array('offset'=>'','hideOffset'=>'0'), 'desktop'=>array('offset'=>60) );
+check_value( TinkerValley\Kit\clean_header( $header )['offsets'], array('desktop'=>array('offset'=>60.0),'tablet'=>array('hideOffset'=>0.0)) );
+$header['offsets']['desktop']['offset'] = -1;
+check_value( TinkerValley\Kit\clean_header( $header ), false );
+unset( $header['offsets'] );
+$header['offset'] = -10;
+check_value( TinkerValley\Kit\clean_header( $header ), false );
 $point = array( 'x'=>0, 'y'=>100, 'zoom'=>1.5, 'title'=>'Handle', 'caption'=>'<b>Detail</b>' );
 $rule = array( 'enabled'=>true, 'pan'=>true, 'duration'=>0.8, 'hold'=>4, 'points'=>array($point) );
 $map = array( 'name'=>'Door', 'selector'=>'.door', 'published'=>true, 'rules'=>array('desktop'=>$rule) );

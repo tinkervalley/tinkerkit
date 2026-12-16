@@ -38,7 +38,7 @@
     const entries = library.items.filter(i=>i.config.enabled && (i.status==='publish' || i===item))
       .map(i=>({...i.config,id:i.id,name:i.title}));
     try {
-      api.activate(entries,library.sliders.filter(s=>entries.some(c=>c.sliderCard?.id===s.id)));
+      api.activate(entries,library.sliders.filter(s=>entries.some(c=>c.sliderCard?.id===s.id)),entries.some(c=>c.stickyHeader)?library.header:null);
       liveApi = api;
       message(entries.length ? 'Live · published timelines and current selection' : 'No enabled timelines to preview.');
     } catch(error) {
@@ -208,9 +208,12 @@ Back: data-menu-back="products"</pre>
     const t = item.config.trigger;
     const click = t.type === 'click' || (t.type === 'hover' && t.hoverFallback && t.hoverFallback !== 'none');
     return field('item.title','Timeline name') +
-      '<div class="pair">'+field('item.status','On save',['draft','publish'])+(item.config.menuRole||item.config.sliderCard?'':field('c.condition','Screen',screens))+'</div>'+
+      '<div class="pair">'+field('item.status','On save',['draft','publish'])+(item.config.menuRole||item.config.sliderCard||item.config.stickyHeader?'':field('c.condition','Screen',screens))+'</div>'+
       check('c.enabled','Enabled') + '<h3>Trigger</h3>' +
-      (item.config.sliderCard ? '<p>Slider · '+esc(item.config.sliderCard.id)+' · '+esc(item.config.sliderCard.viewport)+'</p><p>Each card is its own trigger. The timeline plays to the Bricks design on activation and reverses on exit. Use trigger | &amp; for the card or children for its contents. Live follows the canvas viewport and slider inheritance. Publish both the slider and this timeline.</p>' :
+      (item.config.stickyHeader ? '<p>Sticky Header · '+esc(library.header.selector)+'</p><p>'+(item.config.stickyHeader==='hide'?
+        'Scroll down past the viewport’s hide offset to hide. Scroll up to reverse. Duration applies both ways; Reverse ease controls reveal. Enable Hide on scroll down in Sticky Header.':
+        'Plays past the viewport’s scroll offset and reverses above it.')+' Use trigger | &amp; for the header or children | .logo for elements inside it. Use position 0 to animate them together. Scroll in Live to test. Publish both Sticky Header and this timeline.</p>' :
+      item.config.sliderCard ? '<p>Slider · '+esc(item.config.sliderCard.id)+' · '+esc(item.config.sliderCard.viewport)+'</p><p>Each card is its own trigger. The timeline plays to the Bricks design on activation and reverses on exit. Use trigger | &amp; for the card or children for its contents. Live follows the canvas viewport and slider inheritance. Publish both the slider and this timeline.</p>' :
       item.config.menuRole ? '<p>Menu Builder · '+esc(item.config.menuSet)+' · '+esc(item.config.menuRole)+' · Managed click interaction. Edit the animation steps below.</p>' :
       field('t.type','Event',['load','hover','click','scroll','dblclick','focus','custom','manual']) +
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
@@ -246,7 +249,7 @@ Back: data-menu-back="products"</pre>
       (s.method==='flip'?'': '<h3>SplitText</h3>'+check('s.splitText.enabled','Split text')+
         (s.splitText.enabled ? '<p>Properties apply to the split text, not its container. Turn this off to animate the card itself.</p>' : '')+
         (s.splitText.enabled ? field('s.splitText.target','Animate',['chars','words','lines'])+field('s.splitText.mask','Mask',['','chars','words','lines'])+check('s.splitText.autoSplit','Auto split') : ''))+
-      '<hr>'+button('copy','Duplicate')+button('remove','Remove','danger');
+      '';
   }
   function normalize(entry) {
     const c = entry.config;
@@ -355,8 +358,100 @@ Back: data-menu-back="products"</pre>
     collapsed.delete(moving.folder);
     moving=null;mark();list();
   });
+  let headerPreview=false;
+  const headerItems=role=>library.items.filter(i=>i.config.stickyHeader && (!role||i.config.stickyHeader===role));
+  const publishedHeader=role=>headerItems(role).filter(i=>i.status==='publish' && i.config.enabled);
+  function setHeaderSelector(selector){
+    library.header.selector=selector;
+    for(const i of headerItems())i.config.trigger.selector=selector;
+  }
+  function generateHeader(role=true){
+    const existing=publishedHeader(role)[0]||headerItems(role)[0];
+    if(existing)return openTimeline(existing);
+    validateHeader();
+    const api=canvas()?.contentWindow.TVKitHeader;
+    if(!api)throw Error('Wait for the Bricks canvas before generating a timeline.');
+    const h=library.header, ease=h.ease||'expo.out';
+    const hide=role==='hide';
+    const title=hide?'Header · Hide → reveal':'Header · Top → scrolled';
+    const fromVars=hide?{}:api.properties(h.top);
+    openTimeline(null,{
+      folder:'Sticky Header',title,
+      config:{stickyHeader:role,trigger:{type:'manual',selector:h.selector,separate:true},
+        steps:[{name:hide?'Hide header':'Header · Top → scrolled',position:0,method:Object.keys(fromVars).length?'fromTo':'to',
+          targets:[{scope:'trigger',selector:'&'}],fromVars,
+          toVars:{...(hide?{yPercent:-100}:api.properties(h.scrolled)),duration:h.duration,ease,easeReverse:ease}}]}
+    });
+  }
+  function stopHeader(){
+    if(headerPreview)canvas()?.contentWindow.TVKitHeader?.reset();
+    headerPreview=false;
+  }
+  function headerScreen(){
+    const h=library.header;
+    const toggle=(key,title,checked=h[key])=>`<label class="check"><input type="checkbox" data-header="${key}" ${checked?'checked':''}>${title}</label>`;
+    const number=(key,title)=>`<label>${title}<input data-header="${key}" type="number" min="0" step="any" value="${esc(h[key])}"></label>`;
+    const overrides=Object.entries({desktop:'Desktop · 992px+',tablet:'Tablet · 768–991px',mobileLandscape:'Mobile landscape · 478–767px',mobilePortrait:'Mobile portrait · ≤477px'}).map(([screen,label])=>{
+      const field=(key,title)=>`<label>${title} (px)<input type="number" min="0" step="any" data-header="${key}" data-screen="${screen}" value="${esc(h.offsets?.[screen]?.[key])}" placeholder="${esc(h[key])}"></label>`;
+      return '<strong>'+label+'</strong><div class="pair">'+field('offset','Scroll')+(h.hide?field('hideOffset','Hide'):'')+'</div>';
+    }).join('');
+    return '<h3>Sticky Header</h3>'+
+      toggle('preview','Preview in canvas',headerPreview)+toggle('published','Publish on Save')+
+      `<label>Header selector<input data-header="selector" value="${esc(h.selector)}"></label>`+button('header-pick','Pick header')+
+      toggle('sticky','Make header sticky')+
+      '<p>Target the outer header. Leave sticky off if you already position it in Bricks.</p>'+
+      toggle('hide','Hide on scroll down')+
+      (h.hide?number('hideOffset','Start hiding after (px)')+
+        button('header-hide-timeline',headerItems('hide').length?'Open hide/reveal timeline':'Generate hide/reveal timeline','accent')+
+        '<p>Scroll up to reveal. Stays visible while a TinkerKit menu is open.</p>':'')+
+      '<h3>Scroll animation</h3>'+number('offset','Play timeline after (px)')+
+      button('header-timeline',headerItems(true).length?'Open scroll timeline':'Generate scroll timeline','accent')+
+      '<h3>Viewport offsets</h3><p>Leave blank to use the defaults above. The canvas switches automatically at each breakpoint.</p>'+overrides+
+      '<p>Set properties, duration and easing in GSAP Visual → Sticky Header. Scroll styles reverse above the offset. Test with Live and publish each timeline you want to use.</p>';
+  }
+  function validateHeader(){
+    const h=library.header;
+    if(!h.selector.trim())throw Error('Enter a header selector.');
+    try{document.querySelector(h.selector);}catch{throw Error('Check the header selector.');}
+    if([h.offset,h.hideOffset,h.duration,...Object.values(h.offsets||{}).flatMap(row=>Object.values(row))].some(v=>!Number.isFinite(v)||v<0))throw Error('Use non-negative offsets and duration.');
+    const api=canvas()?.contentWindow.TVKitHeader;
+    api?.properties(h.top);api?.properties(h.scrolled);
+  }
+  function previewHeader(){
+    if(!headerPreview)return;
+    const api=canvas()?.contentWindow.TVKitHeader;
+    if(!api)return message('Reload Bricks to load Sticky Header.');
+    api.reset();
+    try{
+      validateHeader();
+      const count=api.apply({...library.header},publishedHeader(true)[0]?.config,publishedHeader('hide')[0]?.config);
+      message(count?count+' header(s) · Scroll the canvas to preview.':'No header matches in this canvas.');
+    }catch(error){message(error.message);}
+  }
+  function headerInput(el){
+    const key=el.dataset.header;
+    if(key==='preview'){
+      if(!el.checked){stopHeader();message('Preview off.');return;}
+      headerPreview=true;
+    }else{
+      if(el.dataset.screen){
+        const h=library.header;
+        h.offsets ||= {};
+        const row=h.offsets[el.dataset.screen] ||= {};
+        if(el.value==='')delete row[key];
+        else row[key]=Number(el.value);
+      }else if(key==='selector')setHeaderSelector(el.value);
+      else library.header[key]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;
+      mark();
+      if(!el.dataset.screen && ['offset','hideOffset'].includes(key)){
+        app.querySelectorAll('[data-screen][data-header="'+key+'"]').forEach(input=>input.placeholder=el.value);
+      }
+      if(key==='hide')render();
+    }
+    previewHeader();
+  }
   let moduleName = 'home';
-  const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick,openTimeline(existing,draft){
+  function openTimeline(existing,draft){
     const entry=existing||normalize({...draft,id:id(),status:'draft'});
     if(!existing){
       if(!library.folders.includes(entry.folder))library.folders.push(entry.folder);
@@ -366,8 +461,9 @@ Back: data-menu-back="products"</pre>
     filter='';collapsed.delete(entry.folder);
     showModule('visual');
     changeView(entry);
-    if(!existing)message('Slider draft created. Save to keep it.');
-  }});
+    if(!existing)message((draft.config.stickyHeader?'Sticky Header':'Slider')+' draft created. Save to keep it.');
+  }
+  const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick,openTimeline});
   const hotspots=window.TVKitHotspotEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const menuBuilder = window.TinkerKitMenus({esc,button,canvas,defaults,create(drafts){
     if (drafts.some(d=>library.items.some(i=>i.config.menuSet===d.config.menuSet && i.config.menuRole===d.config.menuRole))) {
@@ -380,6 +476,7 @@ Back: data-menu-back="products"</pre>
     message(entries.length+' draft timelines added. Save to keep them.');
   }});
   function showModule(name) {
+    stopHeader();
     menuBuilder.restore();
     hotspots.stop();
     sliders.stop();
@@ -396,11 +493,12 @@ Back: data-menu-back="products"</pre>
           <h3>Tools</h3>
           <button class="module" data-act="visual"><b>◫</b><span>GSAP Visual<small>${library.items.length} timelines · Motion editor</small></span>›</button>
           <button class="module" data-act="menus"><b>☰</b><span>Menu Builder<small>Desktop panels &amp; mobile navigation</small></span>›</button>
+          <button class="module" data-act="header"><b>↕</b><span>Sticky Header<small>Sticky positioning &amp; scroll states</small></span>›</button>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
           <button class="module" data-act="hotspots"><b>◎</b><span>Image Hotspots<small>Interactive pins &amp; guided tours</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.4.2</small></footer></aside>`;
+          `:moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.5.0</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -413,7 +511,7 @@ Back: data-menu-back="products"</pre>
       <nav>${item ? button('back','‹ '+back) : button('home','‹ Tools')+button('new','+ Timeline')}${button('save',dirty?'Save •':'Save','accent')}</nav>
       <section class="fields">${item ? (step()?inspector():settings()) :
         '<div class="folder-head"><h3>Site timelines</h3>'+button('folder','+ Folder')+'</div><input id="filter" placeholder="Search timelines" value="'+esc(filter)+'"><div class="rows"></div>'}</section>
-      <output role="status"></output><footer>${item?button('export','Export')+button('duplicate','Copy')+button('delete','Delete','danger'):button('import','Import JSON')+button('export','Export all')}<input hidden type="file" accept=".json" multiple></footer></aside>
+      <output role="status"></output><footer>${item?button('export','Export')+(step()?'':button('duplicate','Copy')+button('delete','Delete timeline','danger')):button('import','Import JSON')+button('export','Export all')}<input hidden type="file" accept=".json" multiple></footer></aside>
       ${item?`<main><nav>${button('play','▶ Play','accent')}${button('reset','Reset')}<code>0.00 s</code><strong data-title>${esc(item.title)}</strong>${button('minus','−')}${button('plus','+')}${button('add','+ Animation')}${button('fold','⌄')}</nav><section class="tracks"></section></main>`:''}`;
     $('.fields').scrollTop = scroll;
     if (item) tracks(); else list();
@@ -436,7 +534,13 @@ Back: data-menu-back="products"</pre>
         previous = {start:offset+tween.startTime(),length,flip:s.method==='flip',position:s.position};
       }
       const {start,length:len} = previous;
-      return `<div class="lane ${i===selected?'selected':''}"><button data-index="${i}">${esc(s.name || 'Animation '+(i+1))}</button>
+      const name=esc(s.name || 'Animation '+(i+1));
+      const control=(action,label,icon)=>`<button data-step-action="${action}" data-step="${i}" title="${label} animation" aria-label="${label} animation: ${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
+      return `<div class="lane ${i===selected?'selected':''}"><div class="lane-label">
+        <button data-index="${i}" title="${name}">${name}</button>
+        ${control('copy','Duplicate','<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/>')}
+        ${control('remove','Delete','<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>')}
+        </div>
         <div class="bar ${s.method}" data-index="${i}" data-start="${start}" data-length="${len}" style="left:${180+zoom*start}px;width:${Math.max(9,len*zoom)}px">${s.method} ${len.toFixed(2)}${s.method!=='set'&&!joined?'<em></em>':''}</div></div>`;
     }).join('');
     duration = Math.max(offset+tl.duration(),preview?.duration()||0); tl.kill();
@@ -554,7 +658,10 @@ Back: data-menu-back="products"</pre>
       mark();render();return;
     }
     switch(key) {
-      case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':showModule(key);return;
+      case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
+      case 'header-timeline':return generateHeader();
+      case 'header-hide-timeline':return generateHeader('hide');
+      case 'header-pick':return pick(null,selector=>{setHeaderSelector(selector);mark();render();previewHeader();});
       case 'previewMenu':menuBuilder.preview($('#menu-preview').value);return;
       case 'restoreMenu':menuBuilder.restore();return;
       case 'checkMenu':$('#menu-report').textContent=menuBuilder.check();return;
@@ -568,6 +675,7 @@ Back: data-menu-back="products"</pre>
           library=await request(); library.items.forEach(normalize);
           library.folders ||= [];
           library.sliders ||= [];
+          library.header ||= {published:false,selector:'#brx-header',sticky:true,hide:true,visualHide:true,hideOffset:150,offset:40,top:'',scrolled:'',duration:.5,ease:'expo.out'};
           library.hotspots ||= [];
           hotspots.setup();
           alignPanel(); showModule('home'); setActive(true);
@@ -575,6 +683,7 @@ Back: data-menu-back="products"</pre>
         finally { busy=false; }
         return;
       case 'close':
+        stopHeader();
         menuBuilder.restore();
         hotspots.stop();
         sliders.stop();
@@ -585,6 +694,9 @@ Back: data-menu-back="products"</pre>
         $('.rows').prepend(holder);rename(holder,true);return;
       }
       case 'save': {
+        if(publishedHeader(true).length>1 || publishedHeader('hide').length>1)throw Error('Publish only one scroll and one hide/reveal timeline for Sticky Header.');
+        if(publishedHeader('hide').length)library.header.visualHide=true;
+        if(library.header.published)validateHeader();
         sliders.validate();
         hotspots.validate();
         if (library.items.some(i=>!i.title.trim())) throw Error('Name each timeline before saving.');
@@ -615,10 +727,6 @@ Back: data-menu-back="products"</pre>
         steps.push({name:'',method:'to',position:'>',condition:'all',targets:[{scope:'trigger',selector:'&'}],
           fromVars:{},toVars:{duration:0.8,ease:'expo.out'},splitText:{enabled:false,type:'chars',target:'chars',mask:''}});
         mark();changeView(item,steps.length-1);return;
-      case 'copy':
-        steps.splice(selected+1,0,clone(step()));mark();changeView(item,selected+1);return;
-      case 'remove':
-        steps.splice(selected,1);mark();changeView(item);return;
       case 'prop': {
         const k=$('#key').value.trim();
         if(!/^(?:--[\w-]+|[a-zA-Z][\w-]*)$/.test(k) || k==='constructor' || !$('#val').value.trim()) throw Error('Enter a property and value.');
@@ -636,6 +744,19 @@ Back: data-menu-back="products"</pre>
     if(busy)return;
     const el=e.target.closest('button');
     if(!el)return;
+    if(el.dataset.stepAction){
+      const index=Number(el.dataset.step), steps=item.config.steps;
+      if(el.dataset.stepAction==='copy'){
+        steps.splice(index+1,0,clone(steps[index]));
+        mark();changeView(item,index+1);
+      }else{
+        const name=steps[index].name || 'Animation '+(index+1);
+        if(!confirm('Delete animation “'+name+'” from this timeline?'))return;
+        steps.splice(index,1);
+        mark();changeView(item,selected===index?-1:selected>index?selected-1:selected);
+      }
+      return;
+    }
     if(el.dataset.copy) {
       if (!navigator.clipboard) return message('Select and copy the value manually.');
       navigator.clipboard.writeText(el.dataset.copy).then(()=>message('Copied: '+el.dataset.copy),()=>message('Copy blocked. Select the value manually.'));
@@ -692,6 +813,7 @@ Back: data-menu-back="products"</pre>
   });
   app.addEventListener('input',e=>{
     const el=e.target;
+    if(el.dataset.header)return headerInput(el);
     if(el.dataset.slider)return sliders.input(el);
     if(el.dataset.pin)return hotspots.input(el);
     if(el.id==='filter'){filter=el.value;list();return;}

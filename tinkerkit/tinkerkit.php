@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: GSAP Visual, image hotspots, responsive sliders and nested menus in one Bricks workspace.
- * Version: 0.4.2
+ * Version: 0.5.0
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.4.2';
+const VERSION = '0.5.0';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -74,6 +74,33 @@ function clean_sliders( $rows ) {
 	return array_values( $result );
 }
 
+function clean_header( $row ) {
+	if ( ! is_array( $row ) ) return false;
+	$result = array();
+	foreach ( array( 'published', 'sticky', 'hide', 'visualHide' ) as $flag ) {
+		$result[ $flag ] = ! empty( $row[ $flag ] );
+	}
+	foreach ( array( 'selector', 'top', 'scrolled', 'ease' ) as $key ) {
+		if ( ! is_string( $row[ $key ] ?? null ) ) return false;
+		$result[ $key ] = sanitize_textarea_field( $row[ $key ] );
+	}
+	if ( $result['published'] && ! trim( $result['selector'] ) ) return false;
+	foreach ( array( 'offset', 'hideOffset', 'duration' ) as $key ) {
+		$value = $row[ $key ] ?? null;
+		if ( ! is_numeric( $value ) || $value < 0 || ! is_finite( (float) $value ) ) return false;
+		$result[ $key ] = (float) $value;
+	}
+	foreach ( array( 'desktop', 'tablet', 'mobileLandscape', 'mobilePortrait' ) as $screen ) {
+		foreach ( array( 'offset', 'hideOffset' ) as $key ) {
+			$value = $row['offsets'][ $screen ][ $key ] ?? '';
+			if ( '' === $value ) continue;
+			if ( ! is_numeric( $value ) || $value < 0 || ! is_finite( (float) $value ) ) return false;
+			$result['offsets'][ $screen ][ $key ] = (float) $value;
+		}
+	}
+	return $result;
+}
+
 function workspace() {
 	check_ajax_referer( LIBRARY, 'nonce' );
 	if ( ! allowed() ) wp_send_json_error( 'Administrator access required.', 403 );
@@ -108,6 +135,11 @@ function workspace() {
 		);
 	}
 	$result = array( 'revision' => $current['revision'] + 1, 'items' => $items, 'folders' => $folders );
+	$header = $next['header'] ?? $current['header'] ?? null;
+	if ( null !== $header ) {
+		$result['header'] = clean_header( $header );
+		if ( false === $result['header'] ) wp_send_json_error( 'Check header selector, offsets and timing.', 400 );
+	}
 	$result['sliders'] = clean_sliders( $next['sliders'] ?? $current['sliders'] ?? array() );
 	if ( false === $result['sliders'] ) wp_send_json_error( 'Check slider IDs, selectors and card counts.', 400 );
 	$result['hotspots'] = clean_hotspots( $next['hotspots'] ?? $current['hotspots'] ?? array() );
@@ -157,6 +189,17 @@ function assets() {
 		return;
 	}
 	$preview = canvas() && allowed();
+	$configs = $preview ? array() : live_configs();
+	$header = $preview ? null : ( library()['header'] ?? null );
+	if ( $preview || ! empty( $header['published'] ) ) {
+		wp_enqueue_script( 'gsap', $url . 'vendor/gsap/gsap.min.js', array(), '3.15.0', true );
+		$deps = array( 'gsap' );
+		if ( $preview || array_filter( $configs, static function ( $config ) { return ! empty( $config['stickyHeader'] ); } ) ) {
+			$deps[] = 'tvkit-runtime';
+		}
+		wp_enqueue_script( 'tvkit-header', $url . 'assets/header.js', $deps, VERSION, true );
+		wp_add_inline_script( 'tvkit-header', 'window.TVKitHeaderConfig=' . wp_json_encode( $header, $json ) . ';', 'before' );
+	}
 	$sliders = $preview ? array() : array_values( array_filter( library()['sliders'] ?? array(), static function ( $slider ) {
 		return ! empty( $slider['published'] );
 	} ) );
@@ -182,7 +225,6 @@ function assets() {
 		wp_enqueue_script( 'tvkit-hotspots', $url . 'assets/hotspots.js', array( 'gsap', 'gsap-splittext' ), VERSION, true );
 		wp_add_inline_script( 'tvkit-hotspots', 'window.TVKitHotspotConfig=' . wp_json_encode( $hotspots, $json ) . ';', 'before' );
 	}
-	$configs = $preview ? array() : live_configs();
 	if ( ! $preview && ! $configs ) return;
 	$handles = array();
 	foreach ( array( 'gsap', 'ScrollTrigger', 'SplitText', 'Flip' ) as $file ) {
