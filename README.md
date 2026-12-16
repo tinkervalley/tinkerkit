@@ -27,6 +27,14 @@ Search **TK Form** in the native Bricks elements panel. The starter form include
 
 The beta validates submitted fields server-side against the rendered choices. Form definitions are cached for seven days; keep page caches shorter and purge them if transients are cleared. Test validation, keyboard navigation, mail delivery and storage on your actual site. Basic spam controls are a honeypot and an IP throttle, not a full anti-spam service.
 
+## Site-wide SMTP
+
+In **Settings → TinkerKit → Site-wide SMTP**, enter the provider hostname, port, encryption, login and authorized From address. STARTTLS normally uses port 587; implicit TLS normally uses 465. Disable any other SMTP plugin first. Save with sending disabled, send a test to yourself, verify receipt, then enable site-wide sending and save again.
+
+This applies to WordPress mail, including password resets and form notifications. Plugins that bypass WordPress mail can use a different delivery method. TinkerKit encrypts the saved password with a key based on WordPress salts. Re-enter it after changing the hostname, port, encryption, username or salts.
+
+The optional history records the last 10 attempts while enabled and tests even when site-wide sending is disabled. It includes recipients, subjects, timestamps and status, not bodies or attachments. Subjects may contain personal information. Use **Clear mail history** to remove saved rows. Accepted does not confirm inbox delivery.
+
 ## WordPress admin bar
 
 Go to **Settings → TinkerKit** and select the roles that should not see the admin bar on the front end. Save Changes. Any selected role hides the bar for a multi-role user. No roles are selected by default. This does not change dashboard access or override users who already hide the bar.

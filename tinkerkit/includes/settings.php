@@ -54,6 +54,7 @@ final class Settings {
 				</fieldset>
 				<?php submit_button(); ?>
 			</form>
+			<?php Mail::render(); ?>
 		</div>
 		<?php
 	}
