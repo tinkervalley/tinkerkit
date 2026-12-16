@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.6.0
+ * Version: 0.7.0-beta.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,13 +10,14 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.6.0';
+const VERSION = '0.7.0-beta.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
 require_once __DIR__ . '/includes/settings.php';
 require_once __DIR__ . '/includes/mail.php';
 require_once __DIR__ . '/includes/forms.php';
+require_once __DIR__ . '/includes/effects.php';
 require_once __DIR__ . '/includes/hotspots.php';
 require_once __DIR__ . '/includes/class-menu-item.php';
 require_once __DIR__ . '/includes/mega-menu.php';
@@ -144,6 +145,8 @@ function workspace() {
 		$result['header'] = clean_header( $header );
 		if ( false === $result['header'] ) wp_send_json_error( 'Check header selector, offsets and timing.', 400 );
 	}
+	$result['effects'] = clean_effects( $next['effects'] ?? $current['effects'] ?? array() );
+	if ( false === $result['effects'] ) wp_send_json_error( 'Check the background and button settings.', 400 );
 	$result['sliders'] = clean_sliders( $next['sliders'] ?? $current['sliders'] ?? array() );
 	if ( false === $result['sliders'] ) wp_send_json_error( 'Check slider IDs, selectors and card counts.', 400 );
 	$result['hotspots'] = clean_hotspots( $next['hotspots'] ?? $current['hotspots'] ?? array() );
@@ -177,7 +180,9 @@ function assets() {
 		wp_enqueue_script( 'tvkit-menus', $url . 'assets/menus.js', array(), VERSION, true );
 		wp_enqueue_script( 'tvkit-slider-editor', $url . 'assets/slider-editor.js', array(), VERSION, true );
 		wp_enqueue_script( 'tvkit-hotspot-editor', $url . 'assets/hotspot-editor.js', array(), VERSION, true );
-		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus', 'tvkit-slider-editor', 'tvkit-hotspot-editor' ), VERSION, true );
+		wp_enqueue_script( 'tvkit-effects', $url . 'assets/effects.js', array(), VERSION, true );
+		wp_enqueue_script( 'tvkit-effects-editor', $url . 'assets/effects-editor.js', array( 'tvkit-effects' ), VERSION, true );
+		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus', 'tvkit-slider-editor', 'tvkit-hotspot-editor', 'tvkit-effects-editor' ), VERSION, true );
 		$settings = array( 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( LIBRARY ), 'css' => $url . 'assets/editor.css?ver=' . VERSION );
 		$settings['menus'] = array();
 		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
@@ -193,6 +198,14 @@ function assets() {
 		return;
 	}
 	$preview = canvas() && allowed();
+	$effects = $preview ? array() : array_values( array_filter( library()['effects'] ?? array(), static function( $row ) {
+		return ! empty( $row['published'] );
+	} ) );
+	if ( $preview || $effects ) {
+		wp_enqueue_style( 'tvkit-effects', $url . 'assets/effects.css', array(), VERSION );
+		wp_enqueue_script( 'tvkit-effects', $url . 'assets/effects.js', array(), VERSION, true );
+		wp_add_inline_script( 'tvkit-effects', 'window.TVKitEffectsConfig=' . wp_json_encode( $effects, $json ) . ';', 'before' );
+	}
 	$configs = $preview ? array() : live_configs();
 	$header = $preview ? null : ( library()['header'] ?? null );
 	if ( $preview || ! empty( $header['published'] ) ) {

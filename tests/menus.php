@@ -159,3 +159,14 @@ check_value( TinkerValley\Kit\clean_hotspots( array($map,$map) ), false );
 $map['rules']['desktop']['points'][0]['x'] = 101;
 check_value( TinkerValley\Kit\clean_hotspots( array($map) ), false );
 echo "Hotspot checks passed.\n";
+$effect = array('kind'=>'buttons','effect'=>'sweep','selector'=>'.cta','published'=>true,
+	'opacity'=>1,'speed'=>1,'scale'=>1,'strength'=>1,'radius'=>180,'duration'=>.5,'fps'=>30,'quality'=>1);
+check_value( TinkerValley\Kit\clean_effects(array($effect))[0]['selector'], '.cta' );
+$effect['effect']='shader';
+check_value( TinkerValley\Kit\clean_effects(array($effect)), false );
+$effect['kind']='backgrounds';
+$effect['shader']="void main(){ gl_FragColor=vec4(1.); }";
+check_value( TinkerValley\Kit\clean_effects(array($effect))[0]['shader'], $effect['shader'] );
+$effect['quality']=20;
+check_value( TinkerValley\Kit\clean_effects(array($effect)), false );
+echo "Effects settings checks passed.\n";

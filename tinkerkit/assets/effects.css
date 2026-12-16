@@ -1,0 +1,24 @@
+[data-tke-host]{isolation:isolate}
+[data-tke-host="static"]{position:relative!important}
+[data-tke-layer]{display:block;position:absolute;inset:0;z-index:-1;pointer-events:none!important;border-radius:inherit;overflow:hidden;opacity:var(--tk-opacity,1);user-select:none}
+[data-tke-layer]>canvas,[data-tke-layer]>i{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+[data-tke-button]{transition:color var(--tke-time),translate var(--tke-time),scale var(--tke-time),box-shadow var(--tke-time);transition-timing-function:cubic-bezier(.22,1,.36,1)}
+[data-tke-button][data-tke-paint]{background:var(--tke-base)!important;color:var(--tke-text)!important}
+[data-tke-button]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true]){color:var(--tke-ink)!important}
+[data-tke-button] [data-tke-layer]>i{background:var(--tke-color);transition:translate var(--tke-time),clip-path var(--tke-time),opacity var(--tke-time);transition-timing-function:cubic-bezier(.22,1,.36,1)}
+[data-tke-layer=sweep]>i{translate:var(--tke-start)}
+[data-tke-layer=ripple]>i{clip-path:circle(0% at var(--tke-x,50%) var(--tke-y,50%))}
+[data-tke-button] [data-tke-layer=shine]>i{background:linear-gradient(110deg,transparent 25%,var(--tke-color),transparent 75%);translate:-110% 0}
+[data-tke-button] [data-tke-layer=outline]>i{background:none;box-shadow:inset 0 0 0 2px var(--tke-color);border-radius:inherit;opacity:0}
+[data-tke-button=arrow] :is(svg,i){display:inline-block;transition:translate var(--tke-time)}
+[data-tke-button=arrow]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true]) :is(svg,i){translate:var(--tke-distance) 0}
+[data-tke-button=lift]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true]){translate:0 calc(-1 * var(--tke-distance));box-shadow:0 9px 25px -8px var(--tke-color)}
+[data-tke-button=press]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true]){scale:var(--tke-press)}
+[data-tke-button=magnet]{translate:var(--tke-mx,0px) var(--tke-my,0px)}
+[data-tke-button]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true])>[data-tke-layer=sweep]>i{translate:0 0}
+[data-tke-button]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true])>[data-tke-layer=ripple]>i{clip-path:circle(150% at var(--tke-x,50%) var(--tke-y,50%))}
+[data-tke-button]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true])>[data-tke-layer=shine]>i{translate:110% 0}
+[data-tke-button]:is(:hover,:focus-visible):not(:disabled,[aria-disabled=true])>[data-tke-layer=outline]>i{opacity:1}
+@media(prefers-reduced-motion:reduce){
+  [data-tke-button],[data-tke-button] [data-tke-layer]>i,[data-tke-button=arrow] :is(svg,i){transition:none!important;translate:none!important;scale:none!important}
+}

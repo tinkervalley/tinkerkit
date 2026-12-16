@@ -12,6 +12,16 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 4. Choose GSAP Visual → Import JSON. Single timelines and Export All bundles import as drafts into a separate site-wide library. Set individual timelines to publish, then Save. Saving the library is separate from Bricks Save. Only import trusted files.
 5. Use the Live switch to test published timelines and the current enabled draft. Manual playback, scrubbing and closing the editor disable Live. WordPress Plugins → Check for updates enables a fresh check; native automatic updates are optional.
 
+## Backgrounds and Buttons
+
+Keep your existing Bricks layout. Add a class such as `product-cta` to a Bricks button. Choose **Buttons → + Button style**, enter `.product-cta`, select a tile and turn on **Preview in canvas**. Set **Publish on Save** and save. Target the link or button itself, not its wrapper. The first matching published button rule wins. Use Move earlier/later to set priority. Icon nudge moves an existing SVG or icon. Base colours stay in Bricks unless you enable the override. Colours accept CSS variables like `var(--primary)`.
+
+Under **Backgrounds**, target a container such as `.home-hero`. Each rule adds a non-interactive layer behind the content. Target the same selector with additional rules to stack layers; later rules paint above earlier ones. Try Mesh gradient followed by Film grain at 0.25 opacity. Choose a screen range per rule; duplicate rules to tune mobile performance. Layers create an isolated stacking context and make statically positioned targets relative. Avoid targeting the image itself or using structural child selectors that count decorative layers.
+
+Fluted glass can sample a simple Bricks CSS background URL, an image matching a selector or a custom URL. Images are centre-cropped to cover. Use the interaction selector to track a different element, or leave blank for the target. Respect reduced motion and test foreground contrast. Use trusted GLSL only; custom shaders require WebGL. If unavailable, the original background remains. The editor tile shows the starter shader, not your custom code.
+
+GSAP Visual can animate numeric CSS properties on the host: `--tk-speed`, `--tk-opacity`, `--tk-scale`, `--tk-strength`. Set initial numeric values in Bricks first. Overrides apply to all matching layers on that host. Effects pause offscreen and in hidden tabs.
+
 ## TinkerKit Forms
 
 Search **TK Form** in the native Bricks elements panel. The starter form includes Name, Email, Message and Submit. Edit the parent to set the notification recipient (defaults to the site admin), message and optional **TK Submissions** storage. Entries are private, restricted to administrators and kept until manually removed. Check delivery on staging before relying on email.

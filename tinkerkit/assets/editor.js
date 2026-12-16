@@ -464,6 +464,7 @@ Back: data-menu-back="products"</pre>
     if(!existing)message((draft.config.stickyHeader?'Sticky Header':'Slider')+' draft created. Save to keep it.');
   }
   const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick,openTimeline});
+  const effects=window.TVKitEffectsEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const hotspots=window.TVKitHotspotEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
   const menuBuilder = window.TinkerKitMenus({esc,button,canvas,defaults,create(drafts){
     if (drafts.some(d=>library.items.some(i=>i.config.menuSet===d.config.menuSet && i.config.menuRole===d.config.menuRole))) {
@@ -478,7 +479,7 @@ Back: data-menu-back="products"</pre>
   function showModule(name) {
     stopHeader();
     menuBuilder.restore();
-    hotspots.stop();
+    effects.stop();hotspots.stop();
     sliders.stop();
     disableLive();reset();item=null;selected=-1;moduleName=name;
     render();$('.fields').scrollTop=0;
@@ -496,9 +497,11 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="header"><b>↕</b><span>Sticky Header<small>Sticky positioning &amp; scroll states</small></span>›</button>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
           <button class="module" data-act="hotspots"><b>◎</b><span>Image Hotspots<small>Interactive pins &amp; guided tours</small></span>›</button>
+          <button class="module" data-act="backgrounds"><b>◒</b><span>Backgrounds<small>Animated layers &amp; shaders</small></span>›</button>
+          <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.6.0</small></footer></aside>`;
+          `:['backgrounds','buttons'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.7.0-beta.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -647,6 +650,7 @@ Back: data-menu-back="products"</pre>
     link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   async function action(key) {
+    if(key.startsWith('fx-'))return effects.action(key);
     if(key.startsWith('pin-')) {reset();return hotspots.action(key);}
     if(key.startsWith('slider-')) {reset();return sliders.action(key);}
     const steps=item?.config.steps;
@@ -658,7 +662,7 @@ Back: data-menu-back="products"</pre>
       mark();render();return;
     }
     switch(key) {
-      case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
+      case 'backgrounds':case 'buttons':case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
       case 'header-timeline':return generateHeader();
       case 'header-hide-timeline':return generateHeader('hide');
       case 'header-pick':return pick(null,selector=>{setHeaderSelector(selector);mark();render();previewHeader();});
@@ -668,7 +672,7 @@ Back: data-menu-back="products"</pre>
       case 'generate':menuBuilder.generate();return;
       case 'open':
         if (app.hidden && $('aside')) {
-          app.hidden=false;alignPanel();setActive(true);return;
+          app.hidden=false;if(['backgrounds','buttons'].includes(moduleName))render();alignPanel();setActive(true);return;
         }
         busy=true;
         try {
@@ -676,6 +680,7 @@ Back: data-menu-back="products"</pre>
           library.folders ||= [];
           library.sliders ||= [];
           library.header ||= {published:false,selector:'#brx-header',sticky:true,hide:true,visualHide:true,hideOffset:150,offset:40,top:'',scrolled:'',duration:.5,ease:'expo.out'};
+          library.effects ||= [];
           library.hotspots ||= [];
           hotspots.setup();
           alignPanel(); showModule('home'); setActive(true);
@@ -685,7 +690,7 @@ Back: data-menu-back="products"</pre>
       case 'close':
         stopHeader();
         menuBuilder.restore();
-        hotspots.stop();
+        effects.stop();hotspots.stop();
         sliders.stop();
         moving=null;clearDrop();
         disableLive();reset();app.hidden=true;setActive(false);return;
@@ -698,7 +703,7 @@ Back: data-menu-back="products"</pre>
         if(publishedHeader('hide').length)library.header.visualHide=true;
         if(library.header.published)validateHeader();
         sliders.validate();
-        hotspots.validate();
+        effects.validate();hotspots.validate();
         if (library.items.some(i=>!i.title.trim())) throw Error('Name each timeline before saving.');
         reset(); busy=true; app.inert=true;
         try {
@@ -813,6 +818,7 @@ Back: data-menu-back="products"</pre>
   });
   app.addEventListener('input',e=>{
     const el=e.target;
+    if(el.dataset.fx||el.dataset.swatch)return effects.input(el);
     if(el.dataset.header)return headerInput(el);
     if(el.dataset.slider)return sliders.input(el);
     if(el.dataset.pin)return hotspots.input(el);
