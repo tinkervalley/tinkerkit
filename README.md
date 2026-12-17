@@ -24,6 +24,18 @@ Fluted glass can sample a simple Bricks CSS background URL, an image matching a 
 
 GSAP Visual can animate numeric CSS properties on the host: `--tk-speed`, `--tk-opacity`, `--tk-scale`, `--tk-strength`. Set initial numeric values in Bricks first. Overrides apply to all matching layers on that host. Effects pause offscreen and in hidden tabs.
 
+### Custom shader controls
+
+Choose **Backgrounds → Custom GLSL → AI instructions**. Copy the prompt, append your idea, then paste the returned shader into the fragment field. Preview it before publishing. Up to 16 comments like these generate live controls:
+
+```glsl
+// @tk slider u_bands 1 20 0.5 8 | Wave frequency
+// @tk color u_highlight #f5dd94 | Highlight
+// @tk toggle u_glow true | Show highlights
+```
+
+Use the names directly in the shader as a float, RGB vec3 or bool. TinkerKit declares the uniforms. Slider numbers are minimum, maximum, step and default. **Reset custom controls** restores the defaults in your comments.
+
 ## TinkerKit Forms
 
 Search **TK Form** in the native Bricks elements panel. The starter form includes Name, Email, Message and Submit. Edit the parent to set the notification recipient (defaults to the site admin), message and optional **TK Submissions** storage. Entries are private, restricted to administrators and kept until manually removed. Check delivery on staging before relying on email.
@@ -76,6 +88,8 @@ Pick the outer header (usually `#brx-header`). If Bricks already controls its po
 The scrolled style stays in effect beyond the first offset (default 40px), even when scrolling stops. Optionally hide on downward scroll past a second offset (default 150px). Scroll up to reveal the header. Keyboard focus inside the header or an open TinkerKit menu keeps it visible.
 
 ## Sliders
+
+For a marquee, enable **Seamless loop → Continuous autoplay · ticker** at the desired viewport with at least two cards. Set speed in pixels per second (default 40), reverse direction or pause on hover. Autoplay skips snapping and respects reduced motion. Add a Bricks button outside the track with `data-slider-pause="products"` (replace products with the slider ID) to toggle playback. Style its paused state with `[aria-pressed="true"]`.
 
 **Generate GSAP timeline** turns the current viewport’s inactive settings into a draft in GSAP Visual → Sliders. Select the Inactive → active step: its From properties describe the inactive state, and its target is the individual card (trigger | &). Add a second From animation with scope Children and selector .title to reveal a heading inside each active card. The timeline plays when a card becomes active and reverses when it stops being active. In Live mode, set the Bricks canvas to the matching viewport. Inheriting viewports use the parent rule’s timeline.
 

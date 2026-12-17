@@ -20,6 +20,15 @@ function clean_effects( $rows ) {
 			$item[$key] = trim( $value );
 		}
 		if ( $item['published'] && ! $item['selector'] ) return false;
+		if ( ! empty( $row['params'] ) ) {
+			if ( ! is_array( $row['params'] ) || count( $row['params'] ) > 16 ) return false;
+			foreach ( $row['params'] as $name=>$value ) {
+				if ( ! preg_match( '/^u_[A-Za-z][A-Za-z0-9_]{0,39}$/D', $name ) ) return false;
+				if ( ! is_bool( $value ) && ! is_int( $value ) && ! ( is_float( $value ) && is_finite( $value ) )
+					&& ! ( is_string( $value ) && preg_match( '/^#[a-f0-9]{6}$/iD', $value ) ) ) return false;
+				$item['params'][$name] = $value;
+			}
+		}
 		foreach ( array(
 			'screen'=>array( 'all','desktop','tablet','mobileLandscape','mobilePortrait','mobileDown','aboveMobile','tabletDown' ),
 			'blend'=>array( 'normal','screen','multiply','overlay','soft-light','difference' ),

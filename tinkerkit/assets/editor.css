@@ -111,3 +111,6 @@ p{color:#94a2b5;padding:10px}
 .fx-tile{min-width:0;white-space:normal}
 .fx-tile [data-sample]{font-size:11px;min-width:0}
 .fx-tile [data-sample] i[data-tke-original]{display:none!important}
+.tk-param{display:flex;align-items:center;gap:10px}
+.tk-param input[type=range]{padding:0;accent-color:var(--accent)}
+#tk-params input[type=color]{padding:2px;height:32px}

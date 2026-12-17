@@ -116,6 +116,8 @@
       variable('--tk-basis','calc((100% - '+gaps+' * '+gap+') / '+count+')');
       attr(el,'data-tk-fixed');
     }
+    const ticker=rule.loop && rule.ticker && cards.length>1;
+    if(ticker)rule={...rule,snap:false};
     if(rule.snap)attr(el,'data-tk-snap');
     const manualSwipe=rule.touch && rule.snap && rule.jsSwipe===true;
     if(manualSwipe)attr(el,'data-tk-manual-swipe');
@@ -135,7 +137,7 @@
     let stops, buttons=[], lastIndex=-1, scrollFrame, drag, suppress=false;
     const position=()=>Math.abs(el.scrollLeft);
     let settleFrame, settleTarget, idle;
-    const looping=rule.loop && cards.length>1 && el.scrollWidth>el.clientWidth+1;
+    const looping=ticker || rule.loop && cards.length>1 && el.scrollWidth>el.clientWidth+1;
     const copies=[];
     let origin=0,period=0,logicalStops;
     // Keep native scrolling across the seam. Only reset to the identical middle
@@ -272,6 +274,13 @@
     function measure() {
       if(looping){
         const before=cards.map(duplicate),after=cards.map(duplicate);
+        // Short logo strips can fit entirely within the viewport. Populate enough
+        // trailing copies to keep the last frame before the wrap filled.
+        if(ticker){
+          const span=cards.reduce((sum,card)=>sum+card.offsetWidth,0);
+          const repeats=Math.min(32,Math.ceil(el.clientWidth/Math.max(1,span)));
+          for(let n=1;n<repeats;n++)after.push(...cards.map(duplicate));
+        }
         const styles=copyStyles(copies);
         if(styles)saved.push(()=>styles.remove());
         function prepare(card){
@@ -341,12 +350,12 @@
     });
     on(el,'scroll',()=>{
       cancelAnimationFrame(scrollFrame);scrollFrame=requestAnimationFrame(update);
-      if(looping){
+      if(looping && !ticker){
         clearTimeout(idle);
         idle=setTimeout(recenter,160);
       }
     },{passive:true});
-    if(looping)on(el,'scrollend',recenter);
+    if(looping&&!ticker)on(el,'scrollend',recenter);
     if(rule.mouse || manualSwipe) {
       on(el,'dragstart',e=>{if(drag)e.preventDefault();});
       on(el,'pointerdown',e=>{
@@ -402,6 +411,60 @@
       on(el,'click',e=>{if(suppress){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
     }
     measure();
+    if(ticker && looping && period>0){
+      // Keep fractional progress separately: many browsers round scrollLeft.
+      const motion=matchMedia('(prefers-reduced-motion: reduce)');
+      let raf,last,cursor=position(),written=cursor,visible=false,hover=false,held=false,paused=false,until=0;
+      const speed=(rule.reverseTicker?-1:1)*(rule.tickerSpeed??40);
+      const canRun=()=>visible && !document.hidden && !motion.matches && !paused && !hover && !held && !(el.contains(document.activeElement)&&document.activeElement.matches(':focus-visible'));
+      function run(now){
+        raf=null;
+        if(!canRun()){last=null;return;}
+        const x=position();
+        if(Math.abs(x-written)>1 || drag || now<until || !last){
+          cursor=x;
+          if(Math.abs(x-written)>1)until=now+200;
+        }else{
+          cursor+=speed*Math.min(now-last,80)/1000;
+          cursor=origin+((cursor-origin)%period+period)%period;
+          el.scrollTo({left:sign*cursor,behavior:'instant'});
+        }
+        written=position();last=now;
+        raf=requestAnimationFrame(run);
+      }
+      function resume(){
+        last=null;
+        if(!raf && canRun())raf=requestAnimationFrame(run);
+      }
+      function interrupt(){until=performance.now()+650;resume();}
+      const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;resume();});
+      observer.observe(el);
+      saved.push(()=>{observer.disconnect();cancelAnimationFrame(raf);});
+      on(document,'visibilitychange',resume);
+      on(motion,'change',resume);
+      on(el,'focusout',()=>queueMicrotask(()=>{if(!events.signal.aborted)resume();}));
+      on(el,'wheel',interrupt,{passive:true});
+      on(el,'pointerdown',()=>{held=true;});
+      const release=()=>{if(held){held=false;interrupt();}};
+      on(window,'pointerup',release);on(window,'pointercancel',release);
+      on(el,'touchstart',()=>{held=true;},{passive:true});
+      on(el,'touchend',()=>{held=false;interrupt();},{passive:true});
+      on(el,'touchcancel',release);
+      for(const node of [...prev,...next,...buttons])on(node,'click',interrupt);
+      if(rule.pauseHover){
+        on(el,'pointerenter',e=>{if(e.pointerType==='mouse')hover=true;});
+        on(el,'pointerleave',()=>{hover=false;resume();});
+      }
+      for(const control of controls('pause')){
+        attr(control,'aria-pressed','false');
+        on(control,'click',e=>{
+          e.preventDefault();paused=!paused;
+          controls('pause').forEach(c=>c.setAttribute('aria-pressed',String(paused)));
+          resume();
+        });
+      }
+    }
+
     function offset(){
       if(!looping)return position();
       const x=((position()-origin)%period+period)%period;
@@ -456,7 +519,7 @@
     observer ||= new MutationObserver(records=>{
       if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(node=>{
         if(node.nodeType!==1 || node.hasAttribute('data-tk-dot') || r.target.closest?.('[data-tk-copy]'))return false;
-        if(active.has(r.target)||node.matches('[data-slider-next],[data-slider-prev],[data-slider-dots]'))return true;
+        if(active.has(r.target)||node.matches('[data-slider-next],[data-slider-prev],[data-slider-dots],[data-slider-pause]'))return true;
         return configs.some(config=>{
           try {return r.target.matches?.(config.selector)||node.matches(config.selector)||node.querySelector(config.selector);}catch{return false;}
         });

@@ -26,6 +26,30 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
       message(matches+' matches · '+count+' active elements including published effects.');
     }
   }
+  const prompt=`Create an animated background for TinkerKit. Return ONLY paste-ready WebGL 1 GLSL ES 1.00 fragment code. No markdown, JS, #version, textures or extensions. Use void main(), gl_FragColor and gl_FragCoord.xy / u_resolution. Correct aspect ratio, avoid heavy loops, keep under 16000 UTF-8 bytes.
+Already declared: precision highp float; vec2 u_resolution (pixels), vec2 u_mouse (normalized from bottom left), float u_time (seconds adjusted for speed), float u_scale, float u_strength, vec3 u_color and vec3 u_accent (RGB 0–1). Use these where appropriate. Do not declare any uniforms.
+Generate useful live controls with one comment per line above main, e.g.:
+// @tk slider u_frequency 1 20 0.5 8 | Wave frequency
+// @tk color u_glint #ffd580 | Highlight colour
+// @tk toggle u_showGlint true | Show highlights
+Slider is float: min max step default. Color is vec3: #RRGGBB. Toggle is bool: true or false. TinkerKit generates uniforms from these comments; use them directly without declaring them. Use at most 16 unique names starting u_ followed by a letter and up to 39 letters, digits or single underscores. Never reuse built-ins. Pick defaults that look good without interaction.
+My background idea: `;
+  function parameters(){
+    try{
+      const list=fx.controls(row.shader);
+      if(!list.length)return '<p>Add // @tk comments to create controls. See AI instructions below.</p>';
+      return '<h3>Custom controls</h3>'+list.map(c=>{
+        const v=fx.controlValue(c,row.params);
+        const attr='data-fx="parameter" data-param="'+c.name+'"';
+        if(c.type==='toggle')return '<label class="check"><input type="checkbox" '+attr+(v?' checked':'')+'>'+esc(c.label)+'</label>';
+        if(c.type==='color')return '<label>'+esc(c.label)+'<input type="color" '+attr+' value="'+v+'"></label>';
+        return '<label>'+esc(c.label)+'<span class="tk-param"><input type="range" '+attr+' min="'+c.min+'" max="'+c.max+'" step="'+c.step+'" value="'+v+'"><b>'+v+'</b></span></label>';
+      }).join('')+button('fx-defaults','Reset custom controls');
+    }catch(e){return '<p role="alert">'+esc(e.message)+'</p>';}
+  }
+  function redraw(){
+    if(preview)canvas()?.contentWindow.dispatchEvent(new Event('tk:shader-change'));
+  }
   function validate(){
     for(const r of rows()){
       if(!r.published)continue;
@@ -41,6 +65,7 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
           if(!CSS.supports('color',options[key]))throw Error('Check arrow colour: '+key);
         }
       }
+      if(r.effect==='shader')fx.controls(r.shader);
       if(r.effect==='shader'&&!r.shader.trim())throw Error('Enter a fragment shader first.');
     }
   }
@@ -79,7 +104,7 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
       if(type!=='grain')html+=color('color','Primary')+(!['spotlight'].includes(type)?color('accent','Accent'):'');
       if(type==='glass')html+=field('texture','Source',['generated','background','image','url'])+
         (['url','image'].includes(row.texture)?field('image',row.texture==='image'?'Image selector':'Image URL'):'');
-      if(type==='shader')html+='<label>GLSL fragment body<textarea rows="10" data-fx="shader">'+esc(row.shader)+'</textarea></label><p>Uniforms: u_time, u_resolution, u_mouse, u_color, u_accent, u_scale, u_strength. Use trusted shaders only.</p>';
+      if(type==='shader')html+='<label>GLSL fragment body<textarea rows="10" data-fx="shader">'+esc(row.shader)+'</textarea></label><p>Uniforms: u_time, u_resolution, u_mouse, u_color, u_accent, u_scale, u_strength. Use trusted shaders only.</p><section id="tk-params">'+parameters()+'</section><details class="guide"><summary>AI instructions</summary><p>Copy this prompt, append your idea and paste the response into the shader box above.</p><textarea readonly rows="8">'+esc(prompt)+'</textarea>'+button('fx-prompt','Copy AI instructions')+'</details>';
       html+=field('blend','Blend mode',['normal','screen','multiply','overlay','soft-light','difference'])+
         '<div class="pair">'+number('opacity','Opacity',0,1)+number('scale','Scale',.1,5)+'</div>'+
         '<h3>Motion</h3>'+field('trigger','Interaction',['pointer','click','scroll','ambient'])+
@@ -117,6 +142,16 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
       button('fx-copy','Duplicate')+button('fx-remove','Delete','danger');
   }
   function action(key){
+    if(key==='fx-prompt'){
+      const text=app.querySelector('.guide textarea[readonly]');
+      const select=()=>{text.focus();text.select();message('Press Ctrl+C or ⌘C to copy.');};
+      if(!navigator.clipboard)return select();
+      return navigator.clipboard.writeText(prompt).then(()=>message('AI instructions copied.'),select);
+    }
+    if(key==='fx-defaults'){
+      row.params={};mark();app.querySelector('#tk-params').innerHTML=parameters();
+      redraw();return;
+    }
     if(key==='fx-pick')return pick(null,s=>{row.selector=s;mark();render();show();});
     if(key.startsWith('fx-type-')){
       row.effect=key.slice(8);
@@ -136,7 +171,7 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     }else if(key.startsWith('fx-open-'))row=items()[Number(key.slice(8))];
     else if(key==='fx-back')row=null;
     else if(key==='fx-copy'){
-      row={...row,name:(row.name||row.effect)+' copy',published:false};
+      row={...row,params:{...row.params},name:(row.name||row.effect)+' copy',published:false};
       rows().push(row);mark();
     }else if(key==='fx-remove'){
       rows().splice(rows().indexOf(row),1);row=null;mark();
@@ -151,6 +186,13 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
   }
   function input(el){
     const key=el.dataset.fx||el.dataset.swatch;
+    if(key==='parameter'){
+      row.params ||= {};
+      const v=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;
+      row.params[el.dataset.param]=v;
+      if(el.type==='range')el.nextElementSibling.textContent=v;
+      redraw();mark();return;
+    }
     if(key==='preview'){
       preview=el.checked;
       if(!preview){clearTimeout(timer);api()?.reset();message('Preview off.');return;}
@@ -158,6 +200,14 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     }
     if(el.type==='number' && (!el.value||!el.validity.valid))return;
     row[key]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;
+    if(key==='shader'){
+      try{
+        const values={};
+        for(const c of fx.controls(row.shader))if(row.params?.[c.name]!==undefined)values[c.name]=fx.controlValue(c,row.params);
+        row.params=values;
+      }catch{}
+      app.querySelector('#tk-params').innerHTML=parameters();
+    }
     if(el.dataset.swatch)el.nextElementSibling.value=el.value;
     if(el.previousElementSibling?.dataset.swatch && /^#[a-f0-9]{6}$/i.test(el.value))el.previousElementSibling.value=el.value;
     mark();

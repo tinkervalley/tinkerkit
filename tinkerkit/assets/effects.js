@@ -66,12 +66,49 @@
     buttons:Object.assign({},...Object.values(groups))
   };
   const screens={all:'all',desktop:'(min-width:992px)',tablet:'(min-width:768px) and (max-width:991px)',mobileLandscape:'(min-width:478px) and (max-width:767px)',mobilePortrait:'(max-width:477px)',mobileDown:'(max-width:767px)',aboveMobile:'(min-width:768px)',tabletDown:'(max-width:991px)'};
-  const example=`void main(){
+  // Each annotation defines a uniform. Generate declarations centrally so the
+  // canvas, frontend and editor agree on names, types and legal values.
+  function controls(code){
+    const seen=new Set(),result=[];
+    for(const line of code.split('\n')){
+      if(!/^\s*\/\/\s*@tk\b/.test(line))continue;
+      const [spec,title]=line.replace(/^\s*\/\/\s*@tk\s*/,'').split('|');
+      const [type,name,...args]=spec.trim().split(/\s+/);
+      const fail=()=>{throw Error('Invalid shader control: '+line.trim().slice(0,100));};
+      if(!/^u_[A-Za-z][A-Za-z0-9_]{0,39}$/.test(name||'')||seen.has(name)||name.includes('__')||
+         ['u_resolution','u_mouse','u_time','u_scale','u_strength','u_color','u_accent'].includes(name))fail();
+      if(seen.size>=16)throw Error('Use at most 16 shader controls.');
+      seen.add(name);
+      const label=title?.trim()||name.slice(2).replaceAll('_',' ');
+      let initial,min,max,step;
+      if(type==='slider'){
+        [min,max,step,initial]=args.map(Number);
+        if(args.length!==4||!args.every(n=>Number.isFinite(Number(n)))||min>=max||step<=0||step>max-min||initial<min||initial>max)fail();
+      }else if(type==='color'&&args.length===1&&/^#[a-f0-9]{6}$/i.test(args[0]))initial=args[0];
+      else if(type==='toggle'&&args.length===1&&['true','false'].includes(args[0]))initial=args[0]==='true';
+      else fail();
+      result.push({type,name,label,initial,min,max,step});
+    }
+    return result;
+  }
+  function controlValue(c,values){
+    const v=values?.[c.name];
+    if(c.type==='slider'&&Number.isFinite(v))return Math.max(c.min,Math.min(c.max,v));
+    if(c.type==='color'&&typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v))return v;
+    if(c.type==='toggle'&&typeof v==='boolean')return v;
+    return c.initial;
+  }
+  const example=`// @tk slider u_bands 1 20 0.5 8 | Wave frequency
+// @tk color u_highlight #f5dd94 | Highlight
+// @tk toggle u_glow true | Show highlights
+void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
   float t = u_time * 0.6;
   float d = length(uv - u_mouse);
-  float wave = sin(uv.x * 8.0 * u_scale + t + sin(uv.y * 7.0 - t) + u_strength * d * 3.0);
-  gl_FragColor = vec4(mix(u_color, u_accent, 0.5 + 0.5 * wave), 1.0);
+  float wave = sin(uv.x * u_bands * u_scale + t + sin(uv.y * 7.0 - t) + u_strength * d * 3.0);
+  vec3 color = mix(u_color, u_accent, 0.5 + 0.5 * wave);
+  if (u_glow) color = mix(color, u_highlight, 0.4 * smoothstep(0.75, 1.0, wave));
+  gl_FragColor = vec4(color, 1.0);
 }`;
   const defaults=kind=>({kind,name:'',selector:'',published:false,screen:'all',effect:kind==='buttons'?'sweep':'mesh',
     source:'',color:kind==='buttons'?'#b2f378':'#6048eb',accent:'#64edbe',base:'#171b25',text:'#ffffff',forceColor:false,
@@ -294,7 +331,9 @@
     });
   }
 
-  function shader(canvas,code){
+  function shader(canvas,code,row){
+    const params=controls(code);
+    const declarations=params.map(c=>'uniform '+({slider:'float',color:'vec3',toggle:'bool'})[c.type]+' '+c.name+';').join('\n');
     const gl=canvas.getContext('webgl',{alpha:true,antialias:false,preserveDrawingBuffer:true});
     if(!gl)throw Error('WebGL unavailable. The original background is preserved.');
     const program=gl.createProgram();
@@ -305,7 +344,7 @@
       gl.attachShader(program,part);gl.deleteShader(part);
     }
     compile(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}');
-    compile(gl.FRAGMENT_SHADER,'precision highp float; uniform vec2 u_resolution,u_mouse; uniform float u_time,u_scale,u_strength; uniform vec3 u_color,u_accent;\n'+code);
+    compile(gl.FRAGMENT_SHADER,'precision highp float; uniform vec2 u_resolution,u_mouse; uniform float u_time,u_scale,u_strength; uniform vec3 u_color,u_accent;\n'+declarations+'\n'+code);
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
@@ -319,12 +358,21 @@
       pixel.fillStyle=value;pixel.fillRect(0,0,1,1);
       return Array.from(pixel.getImageData(0,0,1,1).data).slice(0,3).map(v=>v/255);
     }
+    for(const c of params)c.location=gl.getUniformLocation(program,c.name);
     let palette;
     return (t,x,y,a,b,s,f)=>{
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform2f(loc.resolution,canvas.width,canvas.height);gl.uniform2f(loc.mouse,x,1-y);
       gl.uniform1f(loc.time,t);gl.uniform1f(loc.scale,s);gl.uniform1f(loc.strength,f);
       if(palette!==a+b){gl.uniform3fv(loc.color,rgb(a));gl.uniform3fv(loc.accent,rgb(b));palette=a+b;}
+      for(const c of params){
+        const v=controlValue(c,row.params);
+        if(c.previous===v)continue;
+        c.previous=v;
+        if(c.type==='toggle')gl.uniform1i(c.location,v?1:0);
+        else if(c.type==='color')gl.uniform3fv(c.location,rgb(v));
+        else gl.uniform1f(c.location,v);
+      }
       gl.drawArrays(gl.TRIANGLES,0,3);
     };
   }
@@ -342,7 +390,7 @@
       disposed=true;controller.abort();cancelAnimationFrame(raf);node.remove();
       if(r.effect==='shader')canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
     });
-    const renderGL=r.effect==='shader'?shader(canvas,r.shader):null;
+    const renderGL=r.effect==='shader'?shader(canvas,r.shader,r):null;
     const ctx=renderGL?null:canvas.getContext('2d');
     const read=getComputedStyle(host);
     const value=(k,d)=>{
@@ -368,6 +416,7 @@
     const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;last=0;start();});
     view.observe(node);
     clean.push(()=>{size.disconnect();view.disconnect();});
+    if(renderGL)window.addEventListener('tk:shader-change',start,options);
     reduced.addEventListener('change',start,options);
     document.addEventListener('visibilitychange',start,options);
     function point(e){
@@ -555,6 +604,6 @@
     else background(host,r,clean,()=>{},true);
     return ()=>clean.forEach(fn=>fn());
   }
-  window.TVKitEffects={apply,reset,iconSvg,arrowOptions,types,groups,screens,defaults,sample};
+  window.TVKitEffects={apply,reset,controls,controlValue,iconSvg,arrowOptions,types,groups,screens,defaults,sample};
   if(window.TVKitEffectsConfig?.length)apply(window.TVKitEffectsConfig);
 })();
