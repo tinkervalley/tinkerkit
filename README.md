@@ -89,6 +89,11 @@ The scrolled style stays in effect beyond the first offset (default 40px), even 
 
 ## Sliders
 
+With **Seamless loop** enabled, choose scroll behaviour separately per viewport:
+
+- **Reverse on opposite scroll** (under Continuous autoplay): scrolling down uses the configured direction; scrolling up reverses it. Autoplay keeps the last direction when you stop.
+- **Scrub with page scroll**: a multiplier of 0.5 moves the visible slider 50px per 100px of vertical scrolling. Leave autoplay off for movement only while scrolling, or enable it to add scrub distance to continuous motion. **Reverse direction** flips both effects.
+
 For a marquee, enable **Seamless loop → Continuous autoplay · ticker** at the desired viewport with at least two cards. Set speed in pixels per second (default 40), reverse direction or pause on hover. Autoplay skips snapping and respects reduced motion. Add a Bricks button outside the track with `data-slider-pause="products"` (replace products with the slider ID) to toggle playback. Style its paused state with `[aria-pressed="true"]`.
 
 **Generate GSAP timeline** turns the current viewport’s inactive settings into a draft in GSAP Visual → Sliders. Select the Inactive → active step: its From properties describe the inactive state, and its target is the individual card (trigger | &). Add a second From animation with scope Children and selector .title to reveal a heading inside each active card. The timeline plays when a card becomes active and reverses when it stops being active. In Live mode, set the Bricks canvas to the matching viewport. Inheriting viewports use the parent rule’s timeline.

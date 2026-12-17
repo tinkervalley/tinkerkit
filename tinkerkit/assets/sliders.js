@@ -116,7 +116,7 @@
       variable('--tk-basis','calc((100% - '+gaps+' * '+gap+') / '+count+')');
       attr(el,'data-tk-fixed');
     }
-    const ticker=rule.loop && rule.ticker && cards.length>1;
+    const ticker=rule.loop && (rule.ticker || rule.scrubTicker) && cards.length>1;
     if(ticker)rule={...rule,snap:false};
     if(rule.snap)attr(el,'data-tk-snap');
     const manualSwipe=rule.touch && rule.snap && rule.jsSwipe===true;
@@ -415,26 +415,28 @@
       // Keep fractional progress separately: many browsers round scrollLeft.
       const motion=matchMedia('(prefers-reduced-motion: reduce)');
       let raf,last,cursor=position(),written=cursor,visible=false,hover=false,held=false,paused=false,until=0;
-      const speed=(rule.reverseTicker?-1:1)*(rule.tickerSpeed??40);
+      const direction=rule.reverseTicker?-1:1;
+      const speed=rule.ticker?(rule.tickerSpeed??40):0;
+      let travel=1,pending=0;
       const canRun=()=>visible && !document.hidden && !motion.matches && !paused && !hover && !held && !(el.contains(document.activeElement)&&document.activeElement.matches(':focus-visible'));
       function run(now){
         raf=null;
-        if(!canRun()){last=null;return;}
+        if(!canRun()){last=null;pending=0;return;}
         const x=position();
-        if(Math.abs(x-written)>1 || drag || now<until || !last){
+        if(Math.abs(x-written)>1 || drag || now<until){
           cursor=x;
-          if(Math.abs(x-written)>1)until=now+200;
+          if(Math.abs(x-written)>1)until=Math.max(until,now+200);
         }else{
-          cursor+=speed*Math.min(now-last,80)/1000;
+          cursor+=direction*(pending+travel*speed*Math.min(now-(last??now),80)/1000);
           cursor=origin+((cursor-origin)%period+period)%period;
           el.scrollTo({left:sign*cursor,behavior:'instant'});
         }
-        written=position();last=now;
-        raf=requestAnimationFrame(run);
+        pending=0;written=position();last=now;
+        if(speed)raf=requestAnimationFrame(run);
       }
       function resume(){
-        last=null;
-        if(!raf && canRun())raf=requestAnimationFrame(run);
+        last=null;pending=0;
+        if(speed && !raf && canRun())raf=requestAnimationFrame(run);
       }
       function interrupt(){until=performance.now()+650;resume();}
       const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;resume();});
@@ -443,12 +445,37 @@
       on(document,'visibilitychange',resume);
       on(motion,'change',resume);
       on(el,'focusout',()=>queueMicrotask(()=>{if(!events.signal.aborted)resume();}));
-      on(el,'wheel',interrupt,{passive:true});
-      on(el,'pointerdown',()=>{held=true;});
+      const linked=rule.scrubTicker || (rule.ticker && rule.followScroll);
+      if(linked){
+        // Ignore elastic overscroll at either end of the page.
+        const pageY=()=>Math.max(0,Math.min(scrollY,document.scrollingElement.scrollHeight-innerHeight));
+        let previousY=pageY();
+        on(window,'scroll',()=>{
+          const y=pageY(),dy=y-previousY;
+          previousY=y;
+          if(!dy || document.hidden || motion.matches)return;
+          if(rule.followScroll)travel=Math.sign(dy);
+          if(!rule.scrubTicker || !canRun() || drag || performance.now()<until)return;
+          pending+=dy*(rule.scrubRatio??0.5);
+          if(!raf)raf=requestAnimationFrame(run);
+        },{passive:true});
+      }
+      on(el,'wheel',e=>{if(!linked || e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY))interrupt();},{passive:true});
+      on(el,'pointerdown',e=>{if(!linked || e.pointerType!=='touch')held=true;});
       const release=()=>{if(held){held=false;interrupt();}};
       on(window,'pointerup',release);on(window,'pointercancel',release);
-      on(el,'touchstart',()=>{held=true;},{passive:true});
-      on(el,'touchend',()=>{held=false;interrupt();},{passive:true});
+      let touch;
+      on(el,'touchstart',e=>{touch=e.touches[0];held=!linked;},{passive:true});
+      if(linked)on(el,'touchmove',e=>{
+        if(!touch || held)return;
+        const dx=Math.abs(e.touches[0].clientX-touch.clientX);
+        const dy=Math.abs(e.touches[0].clientY-touch.clientY);
+        if(Math.max(dx,dy)>5){held=dx>dy;touch=null;}
+      },{passive:true});
+      if(!speed)on(el,'scroll',()=>{
+        if(Math.abs(position()-written)>1)cursor=written=position();
+      },{passive:true});
+      on(el,'touchend',release,{passive:true});
       on(el,'touchcancel',release);
       for(const node of [...prev,...next,...buttons])on(node,'click',interrupt);
       if(rule.pauseHover){

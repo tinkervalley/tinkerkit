@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.8.0
+ * Version: 0.9.0-beta.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.8.0';
+const VERSION = '0.9.0-beta.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -63,6 +63,11 @@ function clean_sliders( $rows ) {
 			$rules[$key]['jsSwipe'] = true === ( $r['jsSwipe'] ?? false );
 			$rules[$key]['loop'] = true === ( $r['loop'] ?? false );
 			$rules[$key]['ticker'] = true === ( $r['ticker'] ?? false );
+			$rules[$key]['followScroll'] = true === ( $r['followScroll'] ?? false );
+			$rules[$key]['scrubTicker'] = true === ( $r['scrubTicker'] ?? false );
+			$ratio = $r['scrubRatio'] ?? 0.5;
+			if ( ! is_numeric( $ratio ) || ! is_finite( (float) $ratio ) || $ratio < 0.01 || $ratio > 10 ) return false;
+			$rules[$key]['scrubRatio'] = (float) $ratio;
 			$rules[$key]['reverseTicker'] = true === ( $r['reverseTicker'] ?? false );
 			$rules[$key]['pauseHover'] = true === ( $r['pauseHover'] ?? false );
 			$speed = $r['tickerSpeed'] ?? 40;

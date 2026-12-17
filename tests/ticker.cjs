@@ -42,6 +42,26 @@ const assert=require('node:assert/strict');
       await page.evaluate(()=>TVKitSliders.reset());
       assert.equal(await page.locator('[data-tk-copy]').count(),0);
     }
+    const linked=async ticker=>{
+      await page.evaluate(ticker=>{
+        document.body.style.height='2000px';
+        document.querySelector('main').style.cssText+=';position:sticky;top:0';
+        TVKitSliders.apply([{selector:'main',name:'Test',id:'test',rules:{desktop:{
+          enabled:true,auto:true,touch:true,loop:true,ticker,tickerSpeed:100,followScroll:true,scrubTicker:true,scrubRatio:0.5
+        }}}]);
+      },ticker);
+      await page.waitForTimeout(120);
+    };
+    const scroll=async y=>{await page.evaluate(y=>scrollTo(0,y),y);await page.waitForTimeout(120)};
+    await linked(false);
+    await scroll(100);assert.equal(await x(),250);await pause();
+    await scroll(40);assert.equal(await x(),220);
+    await scroll(500);assert.equal(await x(),250);
+    await linked(true);
+    const movement=async()=>{const a=await x();await page.waitForTimeout(220);return ((await x())-a+300)%200-100};
+    await scroll(400);assert.ok(await movement()<0);
+    await scroll(500);assert.ok(await movement()>0);
+    await page.evaluate(()=>TVKitSliders.reset());
     assert.deepEqual(errors,[]);
     console.log('Ticker checks passed');
   }finally{await browser.close()}

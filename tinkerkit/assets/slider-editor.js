@@ -48,6 +48,7 @@
         try {document.querySelector(slider.selector);}catch{throw Error('Invalid selector for '+slider.id+'.');}
         for(const r of Object.values(slider.rules)){
           if(!(r.count>=1&&r.count<=100))throw Error('Cards per view must be between 1 and 100.');
+          if(r.scrubTicker && !(r.scrubRatio>=0.01&&r.scrubRatio<=10))throw Error('Scrub multiplier must be between 0.01 and 10.');
           if(r.ticker && !(r.tickerSpeed>=1&&r.tickerSpeed<=1000))throw Error('Ticker speed must be between 1 and 1000 px/s.');
           if(!r.inactive)continue;
           if(!r.inactiveFrom?.trim() || r.inactiveFrom.split('\n').some(line=>line.trim()&&!/^\s*(?:[a-zA-Z][\w-]*|--[\w-]+)\s*:\s*\S/.test(line))){
@@ -90,13 +91,18 @@
         `<fieldset ${inherit?'disabled':''}>${checkbox('enabled','Enable slider',r.enabled)}
           ${r.enabled?checkbox('auto','Use existing card widths',r.auto)+
             (r.auto?'':'<label>Cards per view<input type="number" min="1" max="100" step="any" data-slider="count" value="'+r.count+'"></label>')+
-            (r.loop&&r.ticker?'':'<label>Scrolling<select data-slider="snap"><option value="true">Snap one card</option><option value="false" '+(!r.snap?'selected':'')+'>Free scroll</option></select></label>')+
+            (r.loop&&(r.ticker||r.scrubTicker)?'':'<label>Scrolling<select data-slider="snap"><option value="true">Snap one card</option><option value="false" '+(!r.snap?'selected':'')+'>Free scroll</option></select></label>')+
             '<label>Extend through gutters<select data-slider="edge">'+['contained','left','right','both'].map((v,i)=>'<option value="'+v+'" '+(v===r.edge?'selected':'')+'>'+['Contained','Left edge','Right edge','Both edges'][i]+'</option>').join('')+'</select></label>'+
             checkbox('loop','Seamless loop',r.loop)+
             (r.loop?checkbox('ticker','Continuous autoplay · ticker',r.ticker):'')+
             (r.loop&&r.ticker?'<label>Speed (px/second)<input type="number" data-slider="tickerSpeed" min="1" max="1000" step="any" value="'+esc(r.tickerSpeed??40)+'"></label>'+
-              checkbox('reverseTicker','Reverse direction',r.reverseTicker)+checkbox('pauseHover','Pause on hover',r.pauseHover)+
-              '<p>Scrolls continuously without snapping. Pauses for keyboard focus, manual interaction and reduced motion.</p>':'')+
+              checkbox('followScroll','Reverse on opposite scroll',r.followScroll)+
+              '<p>When enabled, scrolling up reverses autoplay until you scroll down again.</p>':'')+
+            (r.loop?checkbox('scrubTicker','Scrub with page scroll',r.scrubTicker):'')+
+            (r.loop&&r.scrubTicker?'<label>Scrub multiplier<input type="number" data-slider="scrubRatio" min="0.01" max="10" step="any" value="'+esc(r.scrubRatio??0.5)+'"></label>'+
+              '<p>0.5 moves cards 50px per 100px scrolled. Disable autoplay for scroll-only motion.</p>':'')+
+            (r.loop&&(r.ticker||r.scrubTicker)?checkbox('reverseTicker','Reverse direction',r.reverseTicker)+checkbox('pauseHover','Pause on hover',r.pauseHover)+
+              '<p>Snapping is disabled. Pauses for keyboard focus, manual interaction and reduced motion.</p>':'')+
             checkbox('inactive','Animate inactive cards',r.inactive)+
             (r.inactive?'<label>From properties<textarea rows="4" data-slider="inactiveFrom" placeholder="height: 180px&#10;opacity: 0.6">'+esc(r.inactiveFrom)+'</textarea></label>'+
               '<p>One property per line. The leading card returns to its Bricks styles. Try height: 180px or scaleY: 0.85. Avoid changing widths or gaps.</p>'+
@@ -105,14 +111,14 @@
               (inherit?'':button('slider-timeline',linked()?'Open GSAP timeline':'Generate GSAP timeline','accent')+
               '<p>The From step sets the inactive look. It plays when the card becomes active and reverses when it leaves. A published timeline replaces these settings on the site. Use GSAP Visual → Live to preview its edits.</p>'):'')+
             checkbox('mouse','Mouse drag',r.mouse)+checkbox('touch','Touch swipe',r.touch)+checkbox('bar','Show scrollbar',r.bar)+checkbox('dots','Pagination dots',r.dots)+
-            (r.touch && r.snap && !(r.loop&&r.ticker) ? '<details class="guide"><summary>Advanced settings</summary>'+
+            (r.touch && r.snap && !(r.loop&&(r.ticker||r.scrubTicker)) ? '<details class="guide"><summary>Advanced settings</summary>'+
               checkbox('jsSwipe','Use JavaScript for touch snapping',r.jsSwipe)+
               '<p>Off: the browser handles swipes with CSS scroll snap. Recommended for iOS.</p><p>On: limit each swipe to one card with JavaScript. Applies to all touch devices at this viewport.</p></details>' : ''):''}
         </fieldset>
         <h3>External controls</h3>${field('id','Slider ID',current.id)}
         <details class="guide" open><summary>Button attributes</summary><p>Place controls outside the slide container. Assign these attributes in Bricks:</p>
         <pre>data-slider-prev="${id}"\ndata-slider-next="${id}"${r.dots?'\ndata-slider-dots="'+id+'"':''}</pre>
-        ${r.loop&&r.ticker?'<p>Optional pause/resume button:</p><pre>data-slider-pause="'+id+'"</pre>':''}
+        ${r.loop&&(r.ticker||r.scrubTicker)?'<p>Optional pause/resume button:</p><pre>data-slider-pause="'+id+'"</pre>':''}
         <p>Use an empty block for dots. Use a unique selector per slider with external controls. Style gap, height and alignment in Bricks. Allow visible overflow on ancestors for edge modes.</p></details>
         ${button('slider-remove','Delete slider','danger')}`;
     }
@@ -163,6 +169,7 @@
       if(key==='preview'){if(!value){stop();message('Preview off.');return;}live=true;}
       else if(key==='viewport')viewport=value;
       else {
+        if(key==='scrubTicker' && value)rule().scrubRatio ??= 0.5;
         if(key==='ticker' && value)rule().tickerSpeed ??= 40;
         if(key==='inactive' && value){
           rule().inactiveFrom ??= 'opacity: 0.55';
@@ -183,7 +190,7 @@
         if(pause)pause.textContent='data-slider-pause="'+value+'"';
         code.textContent='data-slider-prev="'+value+'"\ndata-slider-next="'+value+'"'+(rule().dots?'\ndata-slider-dots="'+value+'"':'');
       }
-      if(['enabled','viewport','inherit','auto','dots','loop','ticker','snap','touch','inactive'].includes(key))render();
+      if(['enabled','viewport','inherit','auto','dots','loop','ticker','scrubTicker','snap','touch','inactive'].includes(key))render();
       preview();
     }
     return {screen,action,input,validate,stop,preview};
