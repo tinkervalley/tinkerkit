@@ -55,27 +55,42 @@
       const options=panels().map(p=>`<option value="${esc(p.dataset.menuPanel)}">${esc(labels.get(p.dataset.menuPanel)||p.dataset.menuPanel)}</option>`).join('');
       const prefix='tk-'+(menu?.id||1)+'-';
       return `${menu?`<label>WordPress menu<select id="menu-source">${menus.map(m=>`<option value="${m.id}" ${m===menu?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`:''}
-        <p>Style open panels in Bricks. Click a value to copy it. Published sets hide inactive panels.</p>
-        ${guide(1,'Shared navigation',`<p>Add a mobile-only hamburger button:</p>${copy('data-menu-open',prefix+'root')}
-          <p>Use Panels on the outer container. It creates one panel per submenu, plus the optional root. Keep panels as siblings. The root stays visible on desktop.</p>
-          ${copy('Query','TinkerKit: Menu — Panels')}${copy('WordPress menu',menu?.name||'Your menu')}${copy('data-menu-panel',prefix+'{bmh_hierarchy_key}')}${copy('data-menu-root','{bmh_hierarchy_is_root}')}
-          <p>Below Query, include the root for shared navigation. For dropdowns only, exclude the root and set maximum depth to 1. Mega menus only filters to enabled parents.</p>
-          <p>Simple menu: Panels → Nested Items. If {bmh_has_children} = 1 render a button, otherwise a normal link.</p>
-          <p>Standalone links: choose Navigation Items → Include → Top level only. Inside an item, Nested Items lists its children and Sibling Items lists its peers.</p>
-          ${copy('data-menu-open',prefix+'submenu-{bmh_id}')}${copy('Text','{bmh_title}')}${copy('Link','{bmh_url}')}
-          <p>Manual markup: match each button and panel key. Set data-menu-root="1" on the main panel.</p>`)}
-        ${guide(2,'Group by heading',`<p>Grouped menu: Panels → Heading Groups → Nested Items. Assign headings and display types in Appearance → Menus. Inside the panel, loop a block for each heading. Blank headings group together.</p>
-          <p>For example, the Products panel can contain Windows and Doors. Nested Items inside Windows lists only Windows links. No menu ID or heading filter is needed.</p>
-          ${copy('Query','TinkerKit: Menu — Heading Groups')}${copy('Title','{bmh_heading}')}${copy('data-menu-heading','{bmh_heading_slug}')}`)}
-        ${guide(3,'Design item loops',`<p>Use one Nested Items loop with Display type set to All, or three sibling loops for distinct layouts. Show each wrapper when its count is greater than zero.</p>
+        <p>In Bricks → Attributes, use the label as the name and click its value to copy. The selected menu ID is built into the keys.</p>
+        ${guide(1,'Desktop links & submenu buttons',`<p>Use a button for an item that opens a panel. Put this attribute on the clickable element, not the whole navigation.</p>
+          ${copy('data-menu-open',prefix+'submenu-{bmh_id}')}
+          <p>For separate desktop links, loop <strong>Navigation Items</strong> → Top level only. For links inside a shared root panel, use <strong>Nested Items</strong>. Both provide the current item ID.</p>
+          <p>Show the button when {bmh_has_children} = 1. Otherwise use a normal link without data-menu-open. If the parent also needs a URL, use a separate toggle button.</p>
+          ${copy('Text','{bmh_title}')}${copy('Link','{bmh_url}')}
+          <p>On mobile, use the same opener inside the current panel for the next level. This lets Back remember where you came from.</p>
+          ${menu?.items.some(i=>i.children)?`<details><summary>Manually placed buttons</summary><p>Outside a loop, copy the matching key for data-menu-open. A hand-built panel uses the same key for data-menu-panel.</p>${menu.items.filter(i=>i.children).map(i=>copy(i.title,prefix+'submenu-'+i.id)).join('')}</details>`:''}`)}
+        ${guide(2,'Mobile hamburger → root',`<p>Place one hamburger outside the panels, visible below 992px. Use this fixed value, not an item ID.</p>
+          ${copy('data-menu-open',prefix+'root')}
+          <p>Enable Include root panel in the Panels query. The hamburger opens the root, where visitors choose a submenu.</p>`)}
+        ${guide(3,'Panel containers',`<p>Put the query and both attributes on the repeating panel itself, not its wrapper. Each panel must have one unique key. Keep all panels as siblings.</p>
+          ${copy('Query','TinkerKit: Menu — Panels')}${copy('WordPress menu',menu?.name||'Your menu')}
+          ${copy('data-menu-panel',prefix+'{bmh_hierarchy_key}')}${copy('data-menu-root','{bmh_hierarchy_is_root}')}
+          <p>The key already contains root or submenu- plus the item ID. Do not add submenu- again. The root flag is 1 for the main panel and 0 for submenus.</p>
+          <p>Include the root for mobile and leave Maximum depth blank for all levels. If desktop links are separate, hide only the root on desktop in Bricks. Otherwise use the root as the desktop navigation.</p>
+          <p>Style panels open. On mobile, layer deeper panels above their parents. Published animation sets hide inactive panels.</p>
+          <p>Inside each panel, loop its links with:</p>${copy('Query','TinkerKit: Menu — Nested Items')}
+          <p>For desktop dropdowns only, exclude the root and set Maximum depth to 1. Mega menus only limits panels to enabled parents.</p>`)}
+        ${guide(4,'Mobile Back & Close buttons',`<p>Place Back inside each submenu panel, outside the link loop. Show it below 992px and set a Bricks condition: {bmh_hierarchy_is_root} = 0.</p>
+          ${copy('data-menu-back','true')}
+          <p>Back returns one level, e.g. Windows → Products → root. It uses the generated Mobile → Back animation. Edit that draft in GSAP Visual to change the exit.</p>
+          <p>Do not add data-menu-open or enable reverse on second click. Clicking the opener again closes the entire menu.</p>
+          <p>For a Close button on the root or any panel, use:</p>${copy('data-menu-close','true')}`)}
+        ${guide(5,'Optional heading groups',`<p>Panels → Heading Groups → Nested Items. Assign headings in Appearance → Menus. Inside Products, the Windows group lists only Windows links. Blank headings share one group.</p>
+          ${copy('Query','TinkerKit: Menu — Heading Groups')}${copy('Title','{bmh_heading}')}${copy('data-menu-heading','{bmh_heading_slug}')}
+          <p>Inside the group, use Nested Items → All, or one loop per display type. Show each wrapper when its count is greater than zero.</p>
           ${copy('Query','TinkerKit: Menu — Nested Items')}
           ${['Thumbnail','Link','Feature'].map(t=>copy('Display type',t)+copy('Count','{bmh_'+t.toLowerCase()+'_count}')).join('')}
-          <p>Dynamic data: Menu Panel provides panel keys, Menu Group provides headings and counts, and Menu Item provides link details. Use {bmh_display} to check the display type.</p>
-          ${['title','url','thumbnail','description','badge','mega_id'].map(k=>copy(k,'{bmh_'+k+'}')).join('')}`)}
-        ${guide(4,'Optional elements',copy('data-menu-item','true')+copy('data-menu-back','true')+copy('data-menu-close','true')+copy('data-menu-backdrop','true')+'<p>Back returns one level. Close dismisses all levels. Place one backdrop outside the panels, behind the navigation.</p>')}
+          <p>Menu Panel provides panel keys, Menu Group provides headings and counts, and Menu Item provides link details. Sibling Items lists the current item’s peers.</p>
+          ${['title','url','thumbnail','description','badge','display','mega_id'].map(k=>copy(k,'{bmh_'+k+'}')).join('')}`)}
+        ${guide(6,'Optional stagger & backdrop',`<p>For a staggered entrance, add this to each repeating item:</p>${copy('data-menu-item','true')}
+          <p>Place a single backdrop outside all panels, behind the navigation:</p>${copy('data-menu-backdrop','true')}`)}
         ${button('checkMenu','Check canvas')}<div id="menu-report" role="status"></div>
         ${options?`<label>Canvas preview<select id="menu-preview">${options}</select></label>${button('previewMenu','Show panel')}${button('restoreMenu','Restore')}`:''}
-        <h3>Animation sets</h3><p>One set per viewport for all menus. Uncheck a set to skip it. Edit and publish the generated drafts in GSAP Visual, then Save.</p>
+        <h3>Animation sets</h3><p>Generate once for each viewport you use. In GSAP Visual, publish the Open draft to activate each set, plus its other drafts for transitions. Include Open submenu and Back for mobile. Save your changes.</p>
         ${Object.entries(sets).map(controls).join('')}
         ${button('generate','Generate animations','accent')}`;
     }

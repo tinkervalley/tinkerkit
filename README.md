@@ -165,6 +165,8 @@ Use **Custom controls & text → Map ID** to connect Bricks elements. For a cont
 
 ## Menu Builder
 
+For menu 7, use `data-menu-open="tk-7-submenu-{bmh_id}"` on parent buttons and `data-menu-open="tk-7-root"` on the mobile hamburger outside the panels. If the desktop links are separate, hide the root on desktop only. Place `data-menu-back="true"` inside the submenu panel, outside its items loop. Show Back below 992px when `{bmh_hierarchy_is_root} = 0`. The opener must be inside the previous panel for TinkerKit to remember it. Back uses the Mobile → Back draft, not a second click on the opener. Use `data-menu-close="true"` to close all levels.
+
 For a grouped submenu use **Panels → Heading Groups → Nested Items**. Inside Products, a Windows heading group lists only its Windows items, independently of Doors. For plain submenus omit Heading Groups. Inside an individual item, Nested Items replaces the old Menu Children picker option. Saved Menu Children queries still run. The dynamic data picker groups tags under Menu Item, Menu Panel and Menu Group; existing tag names are unchanged.
 
 Use one shared navigation or hand-build panels with matching unique keys. Bricks owns layout, positioning, responsive visibility and styling. Design panels in their open state, without display:none or hidden. Keep panels as siblings and layer mobile panels over one another, with deeper levels above their parents.

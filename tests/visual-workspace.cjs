@@ -423,6 +423,12 @@ const base='tinkerkit/';
     assert.equal(await page.evaluate(()=>window.saved.items[0].folder),'Global');
     await act('home');await act('menus');await act('checkMenu');
     assert.match(await sidebar.textContent(),/Panels → Heading Groups → Nested Items/);
+    for(const value of ['tk-7-submenu-{bmh_id}','tk-7-submenu-12','tk-7-root','tk-7-{bmh_hierarchy_key}','{bmh_hierarchy_is_root}']){
+      assert.equal(await sidebar.locator('[data-copy="'+value+'"]').count(),1,value);
+    }
+    const backGuide=sidebar.locator('details.guide').filter({hasText:'Mobile Back & Close buttons'});
+    assert.match(await backGuide.textContent(),/data-menu-backtrue/);
+    assert.match(await backGuide.textContent(),/Mobile → Back/);
     await launcher.click();await launcher.click();
     assert.match(await page.locator('#menu-report').textContent(),/No panels/);
     const html=`<style>
