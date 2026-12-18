@@ -422,6 +422,7 @@ const base='tinkerkit/';
     await act('save');
     assert.equal(await page.evaluate(()=>window.saved.items[0].folder),'Global');
     await act('home');await act('menus');await act('checkMenu');
+    assert.match(await sidebar.textContent(),/Panels → Heading Groups → Nested Items/);
     await launcher.click();await launcher.click();
     assert.match(await page.locator('#menu-report').textContent(),/No panels/);
     const html=`<style>

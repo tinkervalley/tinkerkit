@@ -31,7 +31,19 @@ function check_value( $actual, $expected ) {
 	if ( $actual !== $expected ) throw new Exception( json_encode( array( $actual, $expected ) ) );
 }
 $options = Menus::register_query_types( array() );
-check_value( array_keys( $options['queryTypes'] ), array( 'tvkit_menu','tvkit_panels','tvkit_children','tvkit_siblings','tvkit_headings','tvkit_items' ) );
+check_value( $options['queryTypes'], array(
+	'tvkit_menu'=>'TinkerKit: Menu — Navigation Items',
+	'tvkit_panels'=>'TinkerKit: Menu — Panels',
+	'tvkit_headings'=>'TinkerKit: Menu — Heading Groups',
+	'tvkit_items'=>'TinkerKit: Menu — Nested Items',
+	'tvkit_siblings'=>'TinkerKit: Menu — Sibling Items',
+) );
+$tags=Menus::register_dynamic_tags(array());
+$categories=array_column($tags,'group','name');
+check_value(count($categories),count($tags));
+check_value($categories['{bmh_thumbnail}'],'TinkerKit: Menu Item');
+check_value($categories['{bmh_heading}'],'TinkerKit: Menu Group');
+check_value($categories['{bmh_hierarchy_key}'],'TinkerKit: Menu Panel');
 $controls = Menus::query_controls( array( 'hasLoop'=>array(), 'query'=>array( 'group'=>'loop' ), 'last'=>array() ) );
 check_value( $controls['tvkitMenuId']['options'], array( 7=>'Mobile' ) );
 check_value( $controls['tvkitMenuId']['required'][1][2], array( 'tvkit_menu', 'tvkit_panels' ) );
@@ -57,9 +69,21 @@ check_value( query('tvkit_items'), $rows );
 check_value( query('tvkit_headings')[0]->heading, 'Windows' );
 check_value( query( 'tvkit_mega_headings' )[0]->heading, 'Windows' );
 check_value( array_column( $rows,'id' ), array(13,15) );
+$oldHeading=$rows[1]->heading;
+$rows[1]->heading='Doors';
+$groups=query('tvkit_headings');
+check_value(array_column($groups,'heading'),array('Windows','Doors'));
+foreach($groups as $index=>$group){
+	$bricks_loop_query[]=(object)array('is_looping'=>true,'loop_object'=>$group);
+	check_value(array_column(query('tvkit_items'),'id'),array($index===0?13:15));
+	check_value(Menus::render_tag('{bmh_heading}',null),$group->heading);
+	array_pop($bricks_loop_query);
+}
+$rows[1]->heading=$oldHeading;
 $bricks_loop_query[] = (object) array('is_looping'=>true,'loop_object'=>$rows[0]);
 check_value( Menus::render_content('{bmh_hierarchy_key}/{bmh_id}/{bmh_has_children}',null), 'submenu-12/13/1' );
 check_value( array_column( query('tvkit_siblings'),'id' ), array(15) );
+check_value(query('tvkit_items'),query('tvkit_children'));
 $bricks_loop_query[] = (object) array('is_looping'=>true,'loop_object'=>query('tvkit_children')[0]);
 check_value( Menus::render_content('{bmh_id}/{bmh_depth}/{bmh_has_children}',null), '14/2/0' );
 array_pop( $bricks_loop_query );

@@ -26,14 +26,13 @@ final class TV_BMH_Bricks_Integration {
 		}
 
 		foreach ( array(
-			'tvkit_menu' => 'Menu',
-			'tvkit_panels' => 'Menu Panels',
-			'tvkit_children' => 'Menu Children',
-			'tvkit_siblings' => 'Menu Siblings',
-			'tvkit_headings' => 'Menu Headings',
-			'tvkit_items' => 'Menu Items',
+			'tvkit_menu' => 'Navigation Items',
+			'tvkit_panels' => 'Panels',
+			'tvkit_headings' => 'Heading Groups',
+			'tvkit_items' => 'Nested Items',
+			'tvkit_siblings' => 'Sibling Items',
 		) as $type => $label ) {
-			$options['queryTypes'][ $type ] = 'TinkerKit: ' . $label;
+			$options['queryTypes'][ $type ] = 'TinkerKit: Menu — ' . $label;
 		}
 		return $options;
 	}
@@ -51,7 +50,8 @@ final class TV_BMH_Bricks_Integration {
 			),
 			'tvkitInclude' => array(
 				'label' => 'Include', 'type' => 'select', 'default' => 'top',
-				'options' => array( 'top' => 'Top level only', 'all' => 'All items', 'mega' => 'Mega menu parents' ),
+				'options' => array( 'top' => 'Top level only', 'all' => 'All items', 'mega' => 'Only items with mega menu enabled' ),
+				'description' => 'The mega menu filter returns top-level items only. Use Heading Groups inside an item to group its children.',
 			),
 			'tvkitRoot' => array(
 				'label' => 'Include root panel', 'type' => 'select', 'default' => 'yes',
@@ -67,6 +67,7 @@ final class TV_BMH_Bricks_Integration {
 			),
 			'tvkitDisplay' => array(
 				'label' => 'Display type', 'type' => 'select', 'default' => 'all',
+				'description' => 'Nested Items uses the nearest panel, heading group or menu item. Inside an item it lists direct children.',
 				'options' => array( 'all' => 'All', 'thumbnail' => 'Thumbnail', 'link' => 'Link', 'feature' => 'Feature' ),
 			),
 		);
@@ -208,20 +209,22 @@ final class TV_BMH_Bricks_Integration {
 			$tags[] = array(
 				'name'  => '{' . $name . '}',
 				'label' => $definition['label'],
-				'group' => esc_html__( 'TinkerKit: Menu item', 'tinkerkit' ),
+				'group' => esc_html__( 'TinkerKit: Menu Item', 'tinkerkit' ),
 			);
 		}
+
+		$tags[] = array( 'name' => '{bmh_thumbnail}', 'label' => 'Thumbnail', 'group' => esc_html__( 'TinkerKit: Menu Item', 'tinkerkit' ) );
 
 		foreach ( self::hierarchy_tag_definitions() as $name => $definition ) {
 			$tags[] = array(
 				'name'  => '{' . $name . '}',
 				'label' => $definition['label'],
-				'group' => esc_html__( 'TinkerKit: Hierarchy', 'tinkerkit' ),
+				'group' => esc_html__( 'TinkerKit: Menu Panel', 'tinkerkit' ),
 			);
 		}
 
-		foreach ( array( 'heading', 'heading_slug', 'thumbnail_count', 'link_count', 'feature_count', 'thumbnail' ) as $key ) {
-			$tags[] = array( 'name' => '{bmh_' . $key . '}', 'label' => ucfirst( str_replace( '_', ' ', $key ) ), 'group' => 'TinkerKit: Mega menu' );
+		foreach ( array( 'heading', 'heading_slug', 'thumbnail_count', 'link_count', 'feature_count' ) as $key ) {
+			$tags[] = array( 'name' => '{bmh_' . $key . '}', 'label' => ucfirst( str_replace( '_', ' ', $key ) ), 'group' => esc_html__( 'TinkerKit: Menu Group', 'tinkerkit' ) );
 		}
 		return $tags;
 	}
@@ -316,17 +319,17 @@ final class TV_BMH_Bricks_Integration {
 
 	private static function hierarchy_tag_definitions() {
 		return array(
-			'bmh_hierarchy_id'         => array( 'label' => esc_html__( 'Hierarchy ID', 'tinkerkit' ), 'property' => 'id' ),
-			'bmh_hierarchy_key'        => array( 'label' => esc_html__( 'Hierarchy key', 'tinkerkit' ), 'property' => 'key' ),
-			'bmh_hierarchy_parent_id'  => array( 'label' => esc_html__( 'Parent hierarchy ID', 'tinkerkit' ), 'property' => 'parent_id' ),
-			'bmh_hierarchy_is_root'    => array( 'label' => esc_html__( 'Is root hierarchy (1/0)', 'tinkerkit' ), 'property' => 'is_root' ),
-			'bmh_hierarchy_depth'      => array( 'label' => esc_html__( 'Hierarchy depth', 'tinkerkit' ), 'property' => 'depth' ),
-			'bmh_hierarchy_title'      => array( 'label' => esc_html__( 'Hierarchy title', 'tinkerkit' ), 'property' => 'title' ),
-			'bmh_hierarchy_url'        => array( 'label' => esc_html__( 'Hierarchy owner URL', 'tinkerkit' ), 'property' => 'url' ),
+			'bmh_hierarchy_id'         => array( 'label' => esc_html__( 'Panel ID', 'tinkerkit' ), 'property' => 'id' ),
+			'bmh_hierarchy_key'        => array( 'label' => esc_html__( 'Panel key', 'tinkerkit' ), 'property' => 'key' ),
+			'bmh_hierarchy_parent_id'  => array( 'label' => esc_html__( 'Parent panel ID', 'tinkerkit' ), 'property' => 'parent_id' ),
+			'bmh_hierarchy_is_root'    => array( 'label' => esc_html__( 'Is root panel (1/0)', 'tinkerkit' ), 'property' => 'is_root' ),
+			'bmh_hierarchy_depth'      => array( 'label' => esc_html__( 'Panel depth', 'tinkerkit' ), 'property' => 'depth' ),
+			'bmh_hierarchy_title'      => array( 'label' => esc_html__( 'Panel title', 'tinkerkit' ), 'property' => 'title' ),
+			'bmh_hierarchy_url'        => array( 'label' => esc_html__( 'Panel owner URL', 'tinkerkit' ), 'property' => 'url' ),
 			'bmh_hierarchy_item_count' => array( 'label' => esc_html__( 'Direct item count', 'tinkerkit' ), 'property' => 'item_count' ),
-			'bmh_hierarchy_menu_id'    => array( 'label' => esc_html__( 'Hierarchy menu ID', 'tinkerkit' ), 'property' => 'menu_id' ),
-			'bmh_hierarchy_menu_name'  => array( 'label' => esc_html__( 'Hierarchy menu name', 'tinkerkit' ), 'property' => 'menu_name' ),
-			'bmh_hierarchy_menu_slug'  => array( 'label' => esc_html__( 'Hierarchy menu slug', 'tinkerkit' ), 'property' => 'menu_slug' ),
+			'bmh_hierarchy_menu_id'    => array( 'label' => esc_html__( 'Panel menu ID', 'tinkerkit' ), 'property' => 'menu_id' ),
+			'bmh_hierarchy_menu_name'  => array( 'label' => esc_html__( 'Panel menu name', 'tinkerkit' ), 'property' => 'menu_name' ),
+			'bmh_hierarchy_menu_slug'  => array( 'label' => esc_html__( 'Panel menu slug', 'tinkerkit' ), 'property' => 'menu_slug' ),
 		);
 	}
 }
