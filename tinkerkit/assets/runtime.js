@@ -140,8 +140,19 @@
     return instances.flatMap((instance) => instance[property] || []);
   }
 
-  function normalizeVars(vars) {
+  function normalizeVars(vars, method) {
     const output = Object.assign({}, vars || {});
+    // GSAP treats var() on a custom property as a discrete string. Read the
+    // actual value at tween initialization, separately for each target.
+    if (method !== 'set') {
+      for (const [key, value] of Object.entries(output)) {
+        if (!key.startsWith('--') || typeof value !== 'string') continue;
+        const ref = value.trim().match(/^var\(\s*(--[\w-]+)\s*(?:,\s*([^()]+))?\)$/);
+        if (!ref) continue;
+        output[key] = (_, target) =>
+          getComputedStyle(target).getPropertyValue(ref[1]).trim() || ref[2]?.trim() || value;
+      }
+    }
     if (output.stagger && typeof output.stagger === 'string' && output.stagger.trim().startsWith('{')) {
       try { output.stagger = JSON.parse(output.stagger); } catch (_) {}
     }
@@ -277,8 +288,8 @@
       context.animationTargets.push(...targets);
       targets = splitTargets(targets, step.splitText, context);
       if (!targets.length) return;
-      const fromVars = normalizeVars(step.fromVars);
-      const toVars = normalizeVars(step.toVars);
+      const fromVars = normalizeVars(step.fromVars, step.method);
+      const toVars = normalizeVars(step.toVars, step.method);
       if (step.method === 'fromTo') timeline.fromTo(targets, fromVars, toVars, position);
       else if (step.method === 'from') timeline.from(targets, toVars, position);
       else if (step.method === 'set') timeline.set(targets, toVars, position);
