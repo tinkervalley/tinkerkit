@@ -62,7 +62,7 @@
   }
 };
   const types={
-    backgrounds:{mesh:'Mesh gradient',aurora:'Aurora',dots:'Dot grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
+    backgrounds:{mesh:'Mesh gradient',aurora:'Aurora',dots:'Dot grid',drafting:'Drafting grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
     buttons:Object.assign({},...Object.values(groups))
   };
   const screens={all:'all',desktop:'(min-width:992px)',tablet:'(min-width:768px) and (max-width:991px)',mobileLandscape:'(min-width:478px) and (max-width:767px)',mobilePortrait:'(max-width:477px)',mobileDown:'(max-width:767px)',aboveMobile:'(min-width:768px)',tabletDown:'(max-width:991px)'};
@@ -98,6 +98,45 @@
     if(c.type==='toggle'&&typeof v==='boolean')return v;
     return c.initial;
   }
+  const drafting=`// @tk slider u_spacing 12 80 1 28 | Grid spacing
+// @tk slider u_radius 60 600 5 235 | Reveal radius
+// @tk slider u_feather 0.1 1 0.05 0.85 | Edge softness
+// @tk slider u_weight 0.5 3 0.1 1 | Line thickness
+// @tk slider u_major 2 10 1 5 | Major line every
+// @tk color u_ink #476982 | Grid colour
+// @tk color u_mark #167CA0 | Crosshair colour
+// @tk toggle u_crosses true | Registration marks
+
+float stroke(float d, float w) {
+  return 1.0 - smoothstep(max(0.0, w * 0.5 - 0.6), w * 0.5 + 0.6, d);
+}
+
+vec2 distances(vec2 p, float cell) {
+  return abs(mod(p + cell * 0.5, cell) - cell * 0.5);
+}
+
+void main() {
+  vec2 p = gl_FragCoord.xy;
+  float r = length(p - u_mouse * u_resolution) / u_radius;
+  float reveal = 1.0 - smoothstep(1.0 - u_feather, 1.0, r);
+  vec2 grid = p - floor(u_resolution * 0.5) - 0.5;
+  float cell = u_spacing * max(0.1, u_scale);
+  vec2 smallGrid = distances(grid, cell);
+  vec2 bigGrid = distances(grid, cell * u_major);
+  float minorLine = stroke(min(smallGrid.x, smallGrid.y), u_weight);
+  float majorLine = stroke(min(bigGrid.x, bigGrid.y), u_weight + 0.3);
+  float mark = 0.0;
+  if (u_crosses) {
+    float arm = min(6.0, cell * 0.36);
+    mark = stroke(min(bigGrid.x,bigGrid.y), u_weight + 0.8)
+         * (1.0 - smoothstep(arm, arm + 1.0, max(bigGrid.x,bigGrid.y)));
+  }
+  float lines = max(0.24 * minorLine, 0.52 * majorLine);
+  float alpha = reveal * clamp(max(lines, mark) * u_strength, 0.0, 1.0);
+  gl_FragColor = vec4(mix(u_ink, u_mark, mark) * alpha, alpha);
+}`;
+  const shaderCode=r=>r.effect==='drafting'?drafting:r.shader;
+  const paramKey=r=>r.effect==='drafting'?'gridParams':'params';
   const example=`// @tk slider u_bands 1 20 0.5 8 | Wave frequency
 // @tk color u_highlight #f5dd94 | Highlight
 // @tk toggle u_glow true | Show highlights
@@ -366,7 +405,7 @@ void main(){
       gl.uniform1f(loc.time,t);gl.uniform1f(loc.scale,s);gl.uniform1f(loc.strength,f);
       if(palette!==a+b){gl.uniform3fv(loc.color,rgb(a));gl.uniform3fv(loc.accent,rgb(b));palette=a+b;}
       for(const c of params){
-        const v=controlValue(c,row.params);
+        const v=controlValue(c,row[paramKey(row)]);
         if(c.previous===v)continue;
         c.previous=v;
         if(c.type==='toggle')gl.uniform1i(c.location,v?1:0);
@@ -384,13 +423,20 @@ void main(){
     let w,h,ratio,raf,last=0,time=0,visible=false,disposed=false;
     let x=.5,y=.5,tx=.5,ty=.5,img=null;
     const source=r.source?document.querySelector(r.source):host;
+    const reveal=!mini && r.trigger==='pointer' && (r.hideOnLeave??r.effect==='drafting');
+    let inside=!reveal;
+    if(reveal){
+      canvas.style.opacity='0';
+      canvas.style.transition='opacity 180ms ease-out';
+    }
+    const glEffect=r.effect==='shader'||r.effect==='drafting';
     const controller=new AbortController();
     const options={signal:controller.signal,passive:true};
     clean.push(()=>{
       disposed=true;controller.abort();cancelAnimationFrame(raf);node.remove();
-      if(r.effect==='shader')canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
+      if(glEffect)canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
     });
-    const renderGL=r.effect==='shader'?shader(canvas,r.shader,r):null;
+    const renderGL=glEffect?shader(canvas,shaderCode(r),r):null;
     const ctx=renderGL?null:canvas.getContext('2d');
     const read=getComputedStyle(host);
     const value=(k,d)=>{
@@ -410,24 +456,38 @@ void main(){
       if(visible)start();
     }
     function start(){
-      if(!raf && visible && !document.hidden && !disposed)raf=requestAnimationFrame(draw);
+      if(!raf && inside && visible && !document.hidden && !disposed)raf=requestAnimationFrame(draw);
     }
     const size=new ResizeObserver(resize);size.observe(node);
     const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;last=0;start();});
     view.observe(node);
     clean.push(()=>{size.disconnect();view.disconnect();});
     if(renderGL)window.addEventListener('tk:shader-change',start,options);
-    reduced.addEventListener('change',start,options);
+    function leave(){
+      if(!reveal){tx=ty=.5;start();return;}
+      inside=false;canvas.style.opacity='0';
+      cancelAnimationFrame(raf);raf=last=0;
+    }
+    reduced.addEventListener('change',()=>reveal && reduced.matches?leave():start(),options);
     document.addEventListener('visibilitychange',start,options);
     function point(e){
       if(reduced.matches)return;
       const rect=source.getBoundingClientRect();
-      tx=(e.clientX-rect.left)/rect.width;ty=(e.clientY-rect.top)/rect.height;start();
+      if(!rect.width||!rect.height)return;
+      tx=(e.clientX-rect.left)/rect.width;ty=(e.clientY-rect.top)/rect.height;
+      if(!inside){inside=true;x=tx;y=ty;}
+      start();
     }
     if(!mini && source){
       if(r.trigger==='pointer'){
         source.addEventListener('pointermove',point,options);
-        source.addEventListener('pointerleave',()=>{tx=ty=.5;start();},options);
+        source.addEventListener('pointerleave',leave,options);
+        if(reveal){
+          source.addEventListener('pointerenter',point,options);
+          source.addEventListener('pointercancel',leave,options);
+          source.addEventListener('pointerup',e=>{if(e.pointerType==='touch')leave();},options);
+          window.addEventListener('blur',leave,options);
+        }
       }else if(r.trigger==='click')source.addEventListener('click',point,options);
     }
     if(r.effect==='glass' && r.texture!=='generated'){
@@ -463,6 +523,7 @@ void main(){
       const px=w*x,py=h*y,R=r.radius;
       const opacity=String(value('opacity',r.opacity));
       if(node.style.opacity!==opacity)node.style.opacity=opacity;
+      if(reveal && canvas.style.opacity!=='1')canvas.style.opacity='1';
       if(renderGL)return renderGL(t,x,y,a,b,s,f);
       ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.globalAlpha=1;
       const fill=(c)=>{ctx.fillStyle=c;ctx.fillRect(0,0,w,h);};
@@ -604,6 +665,6 @@ void main(){
     else background(host,r,clean,()=>{},true);
     return ()=>clean.forEach(fn=>fn());
   }
-  window.TVKitEffects={apply,reset,controls,controlValue,iconSvg,arrowOptions,types,groups,screens,defaults,sample};
+  window.TVKitEffects={apply,reset,controls,controlValue,shaderCode,paramKey,iconSvg,arrowOptions,types,groups,screens,defaults,sample};
   if(window.TVKitEffectsConfig?.length)apply(window.TVKitEffectsConfig);
 })();

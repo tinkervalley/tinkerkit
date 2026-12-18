@@ -15,8 +15,13 @@ const assert=require('node:assert/strict');
     },[kind,effect]);
     const types=await page.evaluate(()=>TVKitEffects.types);
     for(const effect of Object.keys(types.backgrounds)){
-      if(effect==='shader' && !await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){console.log('WebGL unavailable');continue;}
+      if(['shader','drafting'].includes(effect) && !await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){console.log('WebGL unavailable');continue;}
       await set('backgrounds',effect);
+      if(effect==='drafting'){
+        assert.equal(await page.locator('canvas').evaluate(c=>c.style.opacity),'0');
+        await page.mouse.move(200,100);
+        await page.waitForFunction(()=>document.querySelector('canvas').style.opacity==='1');
+      }
       await page.waitForFunction(()=>document.querySelector('canvas')?.width>0 && document.querySelector('canvas').width!==300);
       await page.waitForTimeout(150);
       assert.ok(await page.locator('canvas').evaluate(c=>{
@@ -24,6 +29,15 @@ const assert=require('node:assert/strict');
         out.drawImage(c,0,0,120,80);
         return out.getImageData(0,0,120,80).data.some(n=>n!==0);
       }),effect);
+    }
+    for(const effect of ['mesh','shader']){
+      if(effect==='shader'&&!await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl')))continue;
+      await page.mouse.move(550,400);
+      await page.evaluate(effect=>TVKitEffects.apply([{...TVKitEffects.defaults('backgrounds'),effect,selector:'.box',hideOnLeave:true}]),effect);
+      await page.mouse.move(100,100);
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('canvas')).opacity==='1');
+      await page.mouse.move(550,400);
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('canvas')).opacity==='0');
     }
     const original=await page.locator('.cta').innerHTML();
     await page.evaluate(()=>{window.hits=0;document.querySelector('.cta').addEventListener('click',()=>hits++)});

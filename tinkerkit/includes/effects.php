@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 function clean_effects( $rows ) {
 	if ( ! is_array( $rows ) ) return false;
 	$types = array(
-		'backgrounds'=>array( 'mesh','aurora','dots','lines','particles','spotlight','grain','glass','shader' ),
+		'backgrounds'=>array( 'mesh','aurora','dots','drafting','lines','particles','spotlight','grain','glass','shader' ),
 		'buttons'=>array( 'arrowSlide','arrowUp','arrowCircle','arrowRotate','arrowLong','arrowDouble','arrowDrop','arrowBox','arrowSwitch','arrow','mask','ripple','edge','center','twin','wave','rings','bubble','dot','dotGrow','dotswap','flip','flipDown','flipSide','reel','marquee','marqueeBack','blur','split','prism','prismSide','sweep','anyside','pixels','stripes','strip','layers','rainbow','crystal','micro','shine','outline','lift','press','magnet','stretch','glow','soft','nudge' ),
 	);
 	$out = array();
@@ -20,13 +20,15 @@ function clean_effects( $rows ) {
 			$item[$key] = trim( $value );
 		}
 		if ( $item['published'] && ! $item['selector'] ) return false;
-		if ( ! empty( $row['params'] ) ) {
-			if ( ! is_array( $row['params'] ) || count( $row['params'] ) > 16 ) return false;
-			foreach ( $row['params'] as $name=>$value ) {
+		if ( isset( $row['hideOnLeave'] ) ) $item['hideOnLeave'] = true === $row['hideOnLeave'];
+		foreach ( array( 'params', 'gridParams' ) as $group ) {
+			if ( empty( $row[$group] ) ) continue;
+			if ( ! is_array( $row[$group] ) || count( $row[$group] ) > 16 ) return false;
+			foreach ( $row[$group] as $name=>$value ) {
 				if ( ! preg_match( '/^u_[A-Za-z][A-Za-z0-9_]{0,39}$/D', $name ) ) return false;
 				if ( ! is_bool( $value ) && ! is_int( $value ) && ! ( is_float( $value ) && is_finite( $value ) )
 					&& ! ( is_string( $value ) && preg_match( '/^#[a-f0-9]{6}$/iD', $value ) ) ) return false;
-				$item['params'][$name] = $value;
+				$item[$group][$name] = $value;
 			}
 		}
 		foreach ( array(

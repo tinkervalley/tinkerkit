@@ -177,6 +177,10 @@ check_value( TinkerValley\Kit\clean_effects(array($effect))[0]['selector'], '.ct
 $effect['effect']='shader';
 check_value( TinkerValley\Kit\clean_effects(array($effect)), false );
 $effect['kind']='backgrounds';
+$grid=array_merge($effect,array('effect'=>'drafting','hideOnLeave'=>true,'gridParams'=>array('u_spacing'=>42)));
+$savedGrid=TinkerValley\Kit\clean_effects(array($grid))[0];
+check_value($savedGrid['gridParams'],$grid['gridParams']);
+check_value($savedGrid['hideOnLeave'],true);
 $effect['shader']="void main(){ gl_FragColor=vec4(1.); }";
 check_value( TinkerValley\Kit\clean_effects(array($effect))[0]['shader'], $effect['shader'] );
 $effect['params']=array('u_test'=>false,'u_color2'=>'#ffffff','u_bands'=>4.5);

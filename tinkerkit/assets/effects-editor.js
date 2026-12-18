@@ -36,10 +36,10 @@ Slider is float: min max step default. Color is vec3: #RRGGBB. Toggle is bool: t
 My background idea: `;
   function parameters(){
     try{
-      const list=fx.controls(row.shader);
+      const list=fx.controls(fx.shaderCode(row));
       if(!list.length)return '<p>Add // @tk comments to create controls. See AI instructions below.</p>';
       return '<h3>Custom controls</h3>'+list.map(c=>{
-        const v=fx.controlValue(c,row.params);
+        const v=fx.controlValue(c,row[fx.paramKey(row)]);
         const attr='data-fx="parameter" data-param="'+c.name+'"';
         if(c.type==='toggle')return '<label class="check"><input type="checkbox" '+attr+(v?' checked':'')+'>'+esc(c.label)+'</label>';
         if(c.type==='color')return '<label>'+esc(c.label)+'<input type="color" '+attr+' value="'+v+'"></label>';
@@ -101,7 +101,8 @@ My background idea: `;
       field('name','Name')+field('selector','Target selector')+button('fx-pick','Pick from canvas')+
       '<h3>Effect</h3>'+grid+'<h3>Appearance</h3>';
     if(bg){
-      if(type!=='grain')html+=color('color','Primary')+(!['spotlight'].includes(type)?color('accent','Accent'):'');
+      if(type==='drafting')html+='<section id="tk-params">'+parameters()+'</section>';
+      else if(type!=='grain')html+=color('color','Primary')+(!['spotlight'].includes(type)?color('accent','Accent'):'');
       if(type==='glass')html+=field('texture','Source',['generated','background','image','url'])+
         (['url','image'].includes(row.texture)?field('image',row.texture==='image'?'Image selector':'Image URL'):'');
       if(type==='shader')html+='<label>GLSL fragment body<textarea rows="10" data-fx="shader">'+esc(row.shader)+'</textarea></label><p>Uniforms: u_time, u_resolution, u_mouse, u_color, u_accent, u_scale, u_strength. Use trusted shaders only.</p><section id="tk-params">'+parameters()+'</section><details class="guide"><summary>AI instructions</summary><p>Copy this prompt, append your idea and paste the response into the shader box above.</p><textarea readonly rows="8">'+esc(prompt)+'</textarea>'+button('fx-prompt','Copy AI instructions')+'</details>';
@@ -109,7 +110,8 @@ My background idea: `;
         '<div class="pair">'+number('opacity','Opacity',0,1)+number('scale','Scale',.1,5)+'</div>'+
         '<h3>Motion</h3>'+field('trigger','Interaction',['pointer','click','scroll','ambient'])+
         (row.trigger!=='ambient'?field('source','Interaction selector (optional)'):'')+
-        '<div class="pair">'+number('speed','Speed',0,5)+number('strength','Strength',0,3)+'</div>'+
+        (row.trigger==='pointer'?check('hideOnLeave','Hide when pointer leaves',row.hideOnLeave??type==='drafting')+'<p>Start hidden and fade out when the pointer leaves the interaction area.</p>':'')+
+        '<div class="pair">'+(type==='drafting'&&row.trigger!=='ambient'?'':number('speed','Speed',0,5))+number('strength','Strength',0,3)+'</div>'+
         (['lines','particles','dots','spotlight','aurora'].includes(type)?number('radius','Radius (px)',10,1200):'')+
         '<h3>Performance</h3><div class="pair">'+number('fps','FPS cap',1,60)+number('quality','Resolution',.25,2)+'</div>';
     }else{
@@ -149,7 +151,7 @@ My background idea: `;
       return navigator.clipboard.writeText(prompt).then(()=>message('AI instructions copied.'),select);
     }
     if(key==='fx-defaults'){
-      row.params={};mark();app.querySelector('#tk-params').innerHTML=parameters();
+      row[fx.paramKey(row)]={};mark();app.querySelector('#tk-params').innerHTML=parameters();
       redraw();return;
     }
     if(key==='fx-pick')return pick(null,s=>{row.selector=s;mark();render();show();});
@@ -171,7 +173,7 @@ My background idea: `;
     }else if(key.startsWith('fx-open-'))row=items()[Number(key.slice(8))];
     else if(key==='fx-back')row=null;
     else if(key==='fx-copy'){
-      row={...row,params:{...row.params},name:(row.name||row.effect)+' copy',published:false};
+      row={...row,params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
       rows().push(row);mark();
     }else if(key==='fx-remove'){
       rows().splice(rows().indexOf(row),1);row=null;mark();
@@ -187,9 +189,9 @@ My background idea: `;
   function input(el){
     const key=el.dataset.fx||el.dataset.swatch;
     if(key==='parameter'){
-      row.params ||= {};
+      const params=row[fx.paramKey(row)] ||= {};
       const v=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;
-      row.params[el.dataset.param]=v;
+      params[el.dataset.param]=v;
       if(el.type==='range')el.nextElementSibling.textContent=v;
       redraw();mark();return;
     }
