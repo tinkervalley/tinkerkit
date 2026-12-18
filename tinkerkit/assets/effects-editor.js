@@ -50,6 +50,68 @@ My background idea: `;
   function redraw(){
     if(preview)canvas()?.contentWindow.dispatchEvent(new Event('tk:shader-change'));
   }
+  const positions=()=>row.stopPositions||fx.paletteFor(row).map((_,i,list)=>Math.round(i*1000/(list.length-1))/10);
+  function paintRamp(){
+    const bar=app.querySelector('.fx-ramp');
+    if(!bar||!row)return;
+    const doc=canvas()?.contentDocument;
+    let target;
+    try{target=doc?.querySelector(row.selector);}catch{}
+    const style=doc?.defaultView?.getComputedStyle(target||doc.documentElement);
+    const values=positions();
+    const handles=bar.querySelectorAll('[data-handle]');
+    const stops=fx.paletteFor(row).map((value,i)=>{
+      const resolved=value.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]+))?\)/g,(_,name,fallback)=>style?.getPropertyValue(name).trim()||fallback||'');
+      const colour=CSS.supports('color',resolved)?resolved:'#888888';
+      const handle=handles[i];
+      handle.style.backgroundColor=colour;
+      handle.style.left=values[i]+'%';
+      handle.title=values[i]+'% · '+value;
+      handle.setAttribute('aria-valuenow',values[i]);
+      handle.setAttribute('aria-valuemin',values[i-1]??0);
+      handle.setAttribute('aria-valuemax',values[i+1]??100);
+      return colour+' '+values[i]+'%';
+    });
+    bar.style.backgroundImage='linear-gradient(to right,'+stops.join(',')+')';
+  }
+  function positionStop(i,value,typing=false){
+    const list=positions();
+    const next=Math.max(list[i-1]??0,Math.min(list[i+1]??100,Math.round(value*10)/10));
+    const field=app.querySelector('[data-fx="position"][data-index="'+i+'"]');
+    if(!typing)field.value=next;
+    if(next===list[i])return;
+    row.palette??=[...fx.paletteFor(row)];
+    list[i]=next;
+    row.stopPositions=list;
+    paintRamp();redraw();mark();
+  }
+  app.addEventListener('pointerdown',event=>{
+    const bar=event.target.closest('.fx-ramp');
+    if(!bar||event.button!==0)return;
+    event.preventDefault();
+    const rect=bar.getBoundingClientRect();
+    const percent=e=>100*(e.clientX-rect.left)/rect.width;
+    const list=positions(),point=percent(event);
+    const i=event.target.dataset.handle!==undefined?Number(event.target.dataset.handle):
+      list.reduce((best,v,j)=>Math.abs(v-point)<Math.abs(list[best]-point)?j:best,0);
+    const handle=bar.querySelector('[data-handle="'+i+'"]');
+    handle.focus({preventScroll:true});
+    const offset=event.target===handle?point-list[i]:0;
+    const move=e=>{if(e.pointerId===event.pointerId)positionStop(i,percent(e)-offset);};
+    handle.setPointerCapture(event.pointerId);
+    handle.addEventListener('pointermove',move);
+    handle.addEventListener('lostpointercapture',()=>handle.removeEventListener('pointermove',move),{once:true});
+    move(event);
+  });
+  app.addEventListener('keydown',e=>{
+    if(e.target.dataset.handle===undefined)return;
+    const i=Number(e.target.dataset.handle),step=e.shiftKey?10:1;
+    const delta={ArrowLeft:-step,ArrowRight:step,ArrowUp:step,ArrowDown:-step,Home:-100,End:100}[e.key];
+    if(delta!==undefined){e.preventDefault();positionStop(i,positions()[i]+delta);}
+  });
+  app.addEventListener('change',e=>{
+    if(e.target.dataset.fx==='position')e.target.value=positions()[e.target.dataset.index];
+  });
   function validate(){
     for(const r of rows()){
       if(r.palette?.some(v=>!v||v.length>256||!CSS.supports('color',v)))throw Error('Check each gradient colour in '+(r.name||r.effect)+'.');
@@ -96,6 +158,7 @@ My background idea: `;
     if(arrow)Object.assign(row,fx.arrowOptions(row));
     row.arrowSide ||= 'after';row.arrowSize ||= 'medium';
     samples=requestAnimationFrame(()=>{
+      paintRamp();
       for(const tile of app.querySelectorAll('[data-sample]')){
         try{clean.push(fx.sample(tile,kind,tile.dataset.sample));}catch{tile.title='Preview unavailable';}
       }
@@ -111,13 +174,16 @@ My background idea: `;
     if(bg){
       if(gradient){
         const palette=fx.paletteFor(row);
-        html+='<h3>Gradient colours</h3><p>Enter a colour or var(--color-ink). Use the arrows to reorder.</p>'+
+        const offsets=positions();
+        html+='<h3>Gradient colours</h3><p>Drag a stop or enter its percentage. Colours accept CSS variables like var(--color-ink).</p>'+
+          '<div class="fx-ramp">'+palette.map((_,i)=>'<span tabindex="0" role="slider" aria-label="Colour '+(i+1)+' position" data-handle="'+i+'"></span>').join('')+'</div>'+
           palette.map((v,i)=>'<div class="fx-stop">'+
             '<input type="color" aria-label="Pick colour '+(i+1)+'" data-fx="stop" data-index="'+i+'" value="'+(/^#[a-f0-9]{6}$/i.test(v)?v:'#888888')+'">'+
             '<input aria-label="Colour '+(i+1)+'" data-fx="stop" data-index="'+i+'" value="'+esc(v)+'">'+
+            '<span class="fx-percent"><input type="number" min="0" max="100" step="any" aria-label="Colour '+(i+1)+' percentage" data-fx="position" data-index="'+i+'" value="'+offsets[i]+'"></span>'+
             ['up','down','remove'].map((op,n)=>'<button type="button" aria-label="'+op+' colour '+(i+1)+'" data-act="fx-stop-'+op+'-'+i+'" '+
               ([i===0,i===palette.length-1,palette.length<=2][n]?'disabled':'')+'>'+['↑','↓','×'][n]+'</button>').join('')+'</div>').join('')+
-          button('fx-stop-add','+ Add colour');
+          '<div class="pair">'+button('fx-stop-add','+ Add colour')+button('fx-stop-even','Even spacing')+'</div>';
         if(type==='grainWaves')html+='<p>First colour at the bottom, last at the top.</p><section id="tk-params">'+parameters()+'</section>';
       }
       else if(type==='drafting')html+='<section id="tk-params">'+parameters()+'</section>';
@@ -169,8 +235,20 @@ My background idea: `;
     if(key.startsWith('fx-stop-')){
       const list=[...fx.paletteFor(row)];
       const [op,index]=key.slice(8).split('-'),i=Number(index);
-      if(op==='add')list.push('#ffffff');
-      else if(op==='remove'&&list.length>2)list.splice(i,1);
+      if(op==='even'){
+        delete row.stopPositions;
+        mark();render();show();return;
+      }
+      if(op==='add'){
+        if(row.stopPositions){
+          const p=row.stopPositions;
+          const gaps=[...p,100].map((v,j)=>v-(p[j-1]??0));
+          const j=gaps.indexOf(Math.max(...gaps));
+          p.splice(j,0,Math.round(((p[j-1]??0)+gaps[j]/2)*10)/10);
+          list.splice(j,0,'#ffffff');
+        }else list.push('#ffffff');
+      }
+      else if(op==='remove'&&list.length>2){list.splice(i,1);row.stopPositions?.splice(i,1);}
       else if(op==='up'||op==='down'){
         const j=i+(op==='up'?-1:1);
         if(j<0||j>=list.length)return;
@@ -208,7 +286,7 @@ My background idea: `;
     }else if(key.startsWith('fx-open-'))row=items()[Number(key.slice(8))];
     else if(key==='fx-back')row=null;
     else if(key==='fx-copy'){
-      row={...row,palette:row.palette?.slice(),waveParams:{...row.waveParams},params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
+      row={...row,palette:row.palette?.slice(),stopPositions:row.stopPositions?.slice(),waveParams:{...row.waveParams},params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
       rows().push(row);mark();
     }else if(key==='fx-remove'){
       rows().splice(rows().indexOf(row),1);row=null;mark();
@@ -223,12 +301,17 @@ My background idea: `;
   }
   function input(el){
     const key=el.dataset.fx||el.dataset.swatch;
+    if(key==='position'){
+      if(Number.isFinite(el.valueAsNumber))positionStop(Number(el.dataset.index),el.valueAsNumber,true);
+      return;
+    }
     if(key==='stop'){
       row.palette??=[...fx.paletteFor(row)];
       row.palette[Number(el.dataset.index)]=el.value.trim();
       if(el.type==='color')el.nextElementSibling.value=el.value;
       else if(/^#[a-f0-9]{6}$/i.test(el.value))el.previousElementSibling.value=el.value;
       mark();
+      paintRamp();
       if(row.palette.every(v=>CSS.supports('color',v)))redraw();
       return;
     }

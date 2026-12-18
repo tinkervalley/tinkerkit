@@ -64,6 +64,16 @@ const assert=require('node:assert/strict');
       await page.evaluate(()=>document.documentElement.style.setProperty('--ink','#0000ff'));
       await page.waitForFunction(()=>sample()==='2,2',null,{timeout:4000});
       console.log('Live 32-stop wave palette passed');
+      await page.evaluate(()=>{
+        window.wave={...TVKitEffects.defaults('backgrounds'),selector:'.box',effect:'grainWaves',
+          palette:['#ff0000','#00ff00','#0000ff'],stopPositions:[0,5,100],
+          waveParams:{u_grain:0,u_height:0},speed:0};
+        TVKitEffects.apply([wave]);
+      });
+      await page.waitForFunction(()=>sample()==='2,2',null,{timeout:4000});
+      await page.evaluate(()=>{wave.stopPositions[1]=80;});
+      await page.waitForFunction(()=>sample()==='1,1',null,{timeout:4000});
+      console.log('Live gradient stop movement passed');
     }
     const original=await page.locator('.cta').innerHTML();
     await page.evaluate(()=>{window.hits=0;document.querySelector('.cta').addEventListener('click',()=>hits++)});

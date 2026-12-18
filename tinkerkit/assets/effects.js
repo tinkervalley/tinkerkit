@@ -172,8 +172,11 @@ void main(){
     if(['waves','bloom'].includes(r.effect))return [r.base,r.color,r.accent];
     return [r.color,r.accent];
   }
-  function stops(grad,colors,lo=0,hi=1){
-    colors.forEach((c,i)=>grad.addColorStop(lo+(hi-lo)*i/(colors.length-1),c));
+  function stops(grad,colors,positions,lo=0,hi=1){
+    colors.forEach((c,i)=>{
+      const fraction=positions ? positions[i]/100 : i/(colors.length-1);
+      grad.addColorStop(lo+(hi-lo)*fraction,c);
+    });
   }
   const example=`// @tk slider u_bands 1 20 0.5 8 | Wave frequency
 // @tk color u_highlight #f5dd94 | Highlight
@@ -448,13 +451,14 @@ void main(){
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     }
     return (t,x,y,a,b,s,f,colors)=>{
-      if(ramp && previousRamp!==colors.join('|')){
+      const rampKey=ramp && JSON.stringify([colors,row.stopPositions]);
+      if(ramp && previousRamp!==rampKey){
         const grad=ramp.createLinearGradient(0,0,ramp.canvas.width,0);
-        stops(grad,colors);
+        stops(grad,colors,row.stopPositions);
         ramp.clearRect(0,0,ramp.canvas.width,1);
         ramp.fillStyle=grad;ramp.fillRect(0,0,ramp.canvas.width,1);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ramp.canvas);
-        previousRamp=colors.join('|');
+        previousRamp=rampKey;
       }
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform2f(loc.resolution,canvas.width,canvas.height);gl.uniform2f(loc.mouse,x,1-y);
@@ -669,7 +673,7 @@ void main(){
       function mesh(){
         if(colors){
           const grad=ctx.createLinearGradient(0,0,w,h);
-          stops(grad,colors);fill(grad);
+          stops(grad,colors,r.stopPositions);fill(grad);
           glow(w*(.5+.3*Math.sin(.6*t)+(x-.5)*f),h*(.45+.35*Math.cos(.9*t)+(y-.5)*f),Math.max(w,h)*.8*s,colors.at(-1));
           glow(w*(.8+.2*Math.sin(t)),h*.85,h*s,colors[0]);
           return;
@@ -681,8 +685,21 @@ void main(){
       const frequency=r.frequency??1;
       switch(r.effect){
         case 'bloom':{
-          fill(colors?colors[0]:resolve('base',r.base));
           const size=Math.max(w,h)*s*.65;
+          if(colors && r.stopPositions){
+            // Map the palette from the centre of each moving bloom to its rim.
+            for(let i=0;i<3;i++){
+              const u=t*.32+i*2.4;
+              const cx=w*(.5+.41*Math.cos(u)+(x-.5)*f*.32);
+              const cy=h*(.5+.38*Math.sin(u*1.63)+(y-.5)*f*.32);
+              const grad=ctx.createRadialGradient(cx,cy,0,cx,cy,size);
+              stops(grad,colors,r.stopPositions);
+              ctx.globalAlpha=1/(i+1);fill(grad);
+            }
+            ctx.globalAlpha=1;
+            break;
+          }
+          fill(colors?colors[0]:resolve('base',r.base));
           for(let i=0;i<Math.max(5,(colors?.length??0)-1);i++){
             const u=t*.32+i*2.4;
             glow(w*(.5+.41*Math.cos(u)+(x-.5)*f*.32),h*(.5+.38*Math.sin(u*1.63)+(y-.5)*f*.32),size,colors?colors[1+i%(colors.length-1)]:i%2?a:b);
@@ -692,6 +709,7 @@ void main(){
         case 'waves':{
           const base=resolve('base',r.base);
           const reverse=colors?.slice().reverse();
+          const mirrored=r.stopPositions?.map(v=>100-v).reverse();
           const stride=Math.max(2,Math.ceil(w/420));
           for(let i=0;i<w;i+=stride){
             const u=i/w*frequency/s;
@@ -700,8 +718,8 @@ void main(){
             const spread=h*(.46+.17*Math.cos(7*u+t*.4));
             const grad=ctx.createLinearGradient(0,centre-spread,0,centre+spread);
             if(colors){
-              stops(grad,colors,0,.5);
-              stops(grad,reverse,.5,1);
+              stops(grad,colors,r.stopPositions,0,.5);
+              stops(grad,reverse,mirrored,.5,1);
             }else [base,a,b,a,base].forEach((c,j)=>grad.addColorStop([0,.36,.51,.69,1][j],c));
             ctx.fillStyle=grad;ctx.fillRect(i,0,stride,h);
           }
@@ -734,7 +752,7 @@ void main(){
           for(let i=0;i<w;i+=3){
             const cy=h*(.52+.17*Math.sin(i/w*6*s+t)+.09*Math.sin(i/w*12-t*.6))+(py-h/2)*f*Math.exp(-Math.abs(i-px)/R);
             const grad=ctx.createLinearGradient(0,cy-h*.6,0,cy+h*.22);
-            grad.addColorStop(0,'transparent');if(colors)stops(grad,colors,.36,.82);
+            grad.addColorStop(0,'transparent');if(colors)stops(grad,colors,r.stopPositions,.36,.82);
             else {grad.addColorStop(.66,a);grad.addColorStop(.8,b);}
             grad.addColorStop(1,'transparent');
             ctx.fillStyle=grad;ctx.globalAlpha=.62+.28*Math.sin(i*.026+t);ctx.fillRect(i,0,3,h);

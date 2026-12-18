@@ -183,6 +183,12 @@ check_value($savedGrid['gridParams'],$grid['gridParams']);
 check_value($savedGrid['hideOnLeave'],true);
 $waves=array_merge($grid,array('effect'=>'grainWaves','palette'=>array_fill(0,32,'var(--ink)')));
 check_value(TinkerValley\Kit\clean_effects(array($waves))[0]['palette'],$waves['palette']);
+$positions=array_merge($waves,array('palette'=>array('red','blue','green'),'stopPositions'=>array(0,37.5,100)));
+check_value(TinkerValley\Kit\clean_effects(array($positions))[0]['stopPositions'],array(0.0,37.5,100.0));
+foreach(array(array(0,80,40),array(0,100),array(-1,20,101)) as $bad){
+	$positions['stopPositions']=$bad;
+	check_value(TinkerValley\Kit\clean_effects(array($positions)),false);
+}
 $waves['palette']=array('red');
 check_value(TinkerValley\Kit\clean_effects(array($waves)),false);
 $grid['gridParams']=array('u_ink'=>'var(--color-ink)','u_mark'=>'var(--accent, #ffffff)');

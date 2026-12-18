@@ -27,6 +27,15 @@ function clean_effects( $rows ) {
 				$item['palette'][]=trim($stop);
 			}
 		}
+		if ( isset($row['stopPositions']) ) {
+			if ( ! isset($item['palette']) || ! is_array($row['stopPositions']) || count($row['stopPositions'])!==count($item['palette']) ) return false;
+			$last=0;
+			foreach ( $row['stopPositions'] as $position ) {
+				if ( ! is_numeric($position) || ! is_finite((float)$position) || $position<$last || $position>100 ) return false;
+				$last=(float)$position;
+				$item['stopPositions'][]=$last;
+			}
+		}
 		if ( isset( $row['hideOnLeave'] ) ) $item['hideOnLeave'] = true === $row['hideOnLeave'];
 		foreach ( array( 'params', 'gridParams', 'waveParams' ) as $group ) {
 			if ( empty( $row[$group] ) ) continue;
