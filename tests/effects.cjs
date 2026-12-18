@@ -15,7 +15,7 @@ const assert=require('node:assert/strict');
     },[kind,effect]);
     const types=await page.evaluate(()=>TVKitEffects.types);
     for(const effect of Object.keys(types.backgrounds)){
-      if(['shader','drafting'].includes(effect) && !await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){console.log('WebGL unavailable');continue;}
+      if(['shader','drafting','grainWaves'].includes(effect) && !await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){console.log('WebGL unavailable');continue;}
       await set('backgrounds',effect);
       if(effect==='drafting'){
         assert.equal(await page.locator('canvas').evaluate(c=>c.style.opacity),'0');
@@ -56,6 +56,14 @@ const assert=require('node:assert/strict');
       await page.evaluate(()=>document.documentElement.style.cssText='--ink:#00ff00;--mark:#0000ff');
       await page.waitForFunction(()=>sample()==='2,1',null,{timeout:4000});
       console.log('Live grid and crosshair colours passed');
+      await page.evaluate(()=>{
+        const palette=Array(32).fill('var(--ink)');
+        TVKitEffects.apply([{...TVKitEffects.defaults('backgrounds'),selector:'.box',effect:'grainWaves',palette,waveParams:{u_grain:0}}]);
+      });
+      await page.waitForFunction(()=>sample()==='1,1',null,{timeout:4000});
+      await page.evaluate(()=>document.documentElement.style.setProperty('--ink','#0000ff'));
+      await page.waitForFunction(()=>sample()==='2,2',null,{timeout:4000});
+      console.log('Live 32-stop wave palette passed');
     }
     const original=await page.locator('.cta').innerHTML();
     await page.evaluate(()=>{window.hits=0;document.querySelector('.cta').addEventListener('click',()=>hits++)});

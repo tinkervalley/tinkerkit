@@ -62,7 +62,7 @@
   }
 };
   const types={
-    backgrounds:{mesh:'Mesh gradient',waves:'Silk waves',bloom:'Colour bloom',aurora:'Aurora',dots:'Dot grid',drafting:'Drafting grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',rays:'Prism rays',beam:'Stage light',tiles:'Tile trail',pulse:'Pulse tiles',diamond:'Diamond tiles',cubes:'Rising cubes',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
+    backgrounds:{mesh:'Mesh gradient',waves:'Silk waves',grainWaves:'Grain waves',bloom:'Colour bloom',aurora:'Aurora',dots:'Dot grid',drafting:'Drafting grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',rays:'Prism rays',beam:'Stage light',tiles:'Tile trail',pulse:'Pulse tiles',diamond:'Diamond tiles',cubes:'Rising cubes',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
     buttons:Object.assign({},...Object.values(groups))
   };
   const screens={all:'all',desktop:'(min-width:992px)',tablet:'(min-width:768px) and (max-width:991px)',mobileLandscape:'(min-width:478px) and (max-width:767px)',mobilePortrait:'(max-width:477px)',mobileDown:'(max-width:767px)',aboveMobile:'(min-width:768px)',tabletDown:'(max-width:991px)'};
@@ -136,8 +136,45 @@ void main() {
   float alpha = reveal * clamp(max(lines, mark) * u_strength, 0.0, 1.0);
   gl_FragColor = vec4(mix(u_ink, u_mark, mark) * alpha, alpha);
 }`;
-  const shaderCode=r=>r.effect==='drafting'?drafting:r.shader;
-  const paramKey=r=>r.effect==='drafting'?'gridParams':'params';
+  const grainWaves=`// @tk slider u_grain 0 1 0.01 0.38 | Grain
+// @tk slider u_height 0 0.4 0.01 0.09 | Wave height
+// @tk slider u_freq 0.1 5 0.1 1 | Frequency
+// @tk slider u_softness 0.2 2 0.01 1 | Softness
+// @tk slider u_level -0.6 0.6 0.01 0 | Vertical offset
+// @tk slider u_angle -180 180 1 0 | Angle
+uniform sampler2D u_ramp;
+void main(){
+  vec2 uv=gl_FragCoord.xy/u_resolution;
+  vec2 p=uv-0.5;
+  p.x*=u_resolution.x/u_resolution.y;
+  float a=radians(u_angle);
+  p=mat2(cos(a),sin(a),-sin(a),cos(a))*p/u_scale;
+  float t=u_time*0.55;
+  float x=p.x*u_freq;
+  float swell=sin(x*5.4+t)+0.32*sin(x*10.5-t*1.7)+0.18*cos(x*15.0+t);
+  float drift=cos(x*4.4-t*0.8)+0.3*sin(x*8.6+t);
+  float y=p.y-u_level+0.5;
+  y+=u_height*mix(swell,drift,smoothstep(0.0,0.75,y));
+  y+=u_strength*(u_mouse.y-0.5)*0.35*exp(-10.0*pow(abs(uv.x-u_mouse.x),2.0));
+  float band=0.5+(y-0.38)/u_softness;
+  float index=mix(0.5*smoothstep(0.18,0.48,band),0.5+0.5*smoothstep(0.48,1.1,band),step(0.48,band));
+  vec4 c=texture2D(u_ramp,vec2(index,0.5));
+  vec3 seed=fract(vec3(gl_FragCoord.xyx)*vec3(.1031,.1030,.0973));
+  seed+=dot(seed,seed.yzx+33.33);
+  float noise=fract((seed.x+seed.y)*seed.z)-0.5;
+  gl_FragColor=vec4(clamp(c.rgb+noise*u_grain,0.0,1.0)*c.a,c.a);
+}`;
+  const shaderCode=r=>r.effect==='drafting'?drafting:r.effect==='grainWaves'?grainWaves:r.shader;
+  const paramKey=r=>r.effect==='drafting'?'gridParams':r.effect==='grainWaves'?'waveParams':'params';
+  function paletteFor(r){
+    if(r.palette?.length>=2)return r.palette;
+    if(r.effect==='grainWaves')return ['#001811','#145aff','#ffffff'];
+    if(['waves','bloom'].includes(r.effect))return [r.base,r.color,r.accent];
+    return [r.color,r.accent];
+  }
+  function stops(grad,colors,lo=0,hi=1){
+    colors.forEach((c,i)=>grad.addColorStop(lo+(hi-lo)*i/(colors.length-1),c));
+  }
   const example=`// @tk slider u_bands 1 20 0.5 8 | Wave frequency
 // @tk color u_highlight #f5dd94 | Highlight
 // @tk toggle u_glow true | Show highlights
@@ -400,7 +437,25 @@ void main(){
     }
     for(const c of params)c.location=gl.getUniformLocation(program,c.name);
     let palette;
-    return (t,x,y,a,b,s,f)=>{
+    // A sampled colour ramp avoids WebGL's small uniform array limits.
+    let ramp,previousRamp;
+    if(row.effect==='grainWaves'){
+      ramp=document.createElement('canvas').getContext('2d');
+      ramp.canvas.width=1024;ramp.canvas.height=1;
+      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    }
+    return (t,x,y,a,b,s,f,colors)=>{
+      if(ramp && previousRamp!==colors.join('|')){
+        const grad=ramp.createLinearGradient(0,0,ramp.canvas.width,0);
+        stops(grad,colors);
+        ramp.clearRect(0,0,ramp.canvas.width,1);
+        ramp.fillStyle=grad;ramp.fillRect(0,0,ramp.canvas.width,1);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ramp.canvas);
+        previousRamp=colors.join('|');
+      }
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform2f(loc.resolution,canvas.width,canvas.height);gl.uniform2f(loc.mouse,x,1-y);
       gl.uniform1f(loc.time,t);gl.uniform1f(loc.scale,s);gl.uniform1f(loc.strength,f);
@@ -481,7 +536,7 @@ void main(){
       canvas.style.opacity='0';
       canvas.style.transition='opacity 180ms ease-out';
     }
-    const glEffect=r.effect==='shader'||r.effect==='drafting';
+    const glEffect=r.effect==='shader'||r.effect==='drafting'||r.effect==='grainWaves';
     const controller=new AbortController();
     const options={signal:controller.signal,passive:true};
     clean.push(()=>{
@@ -536,7 +591,7 @@ void main(){
     const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;last=0;start();});
     view.observe(node);
     clean.push(()=>{size.disconnect();view.disconnect();});
-    if(renderGL)window.addEventListener('tk:shader-change',start,options);
+    window.addEventListener('tk:shader-change',start,options);
     function leave(){
       if(!reveal){tx=ty=.5;start();return;}
       inside=false;canvas.style.opacity='0';
@@ -602,7 +657,9 @@ void main(){
       const opacity=String(value('opacity',r.opacity));
       if(node.style.opacity!==opacity)node.style.opacity=opacity;
       if(reveal && canvas.style.opacity!=='1')canvas.style.opacity='1';
-      if(renderGL)return renderGL(t,x,y,a,b,s,f);
+      const colors=(r.effect==='grainWaves'||r.palette?.length>=2)
+        ?paletteFor(r).map((v,i)=>resolve('stop'+i,v)):null;
+      if(renderGL)return renderGL(t,x,y,a,b,s,f,colors);
       ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.globalAlpha=1;
       const fill=(c)=>{ctx.fillStyle=c;ctx.fillRect(0,0,w,h);};
       function glow(u,v,radius,c){
@@ -610,6 +667,13 @@ void main(){
         grad.addColorStop(0,c);grad.addColorStop(1,'transparent');fill(grad);
       }
       function mesh(){
+        if(colors){
+          const grad=ctx.createLinearGradient(0,0,w,h);
+          stops(grad,colors);fill(grad);
+          glow(w*(.5+.3*Math.sin(.6*t)+(x-.5)*f),h*(.45+.35*Math.cos(.9*t)+(y-.5)*f),Math.max(w,h)*.8*s,colors.at(-1));
+          glow(w*(.8+.2*Math.sin(t)),h*.85,h*s,colors[0]);
+          return;
+        }
         fill(a);
         glow(w*(.5+.3*Math.sin(.6*t)+(x-.5)*f),h*(.45+.35*Math.cos(.9*t)+(y-.5)*f),Math.max(w,h)*.8*s,b);
         glow(w*(.8+.2*Math.sin(t)),h*.85,h*s,a);
@@ -617,16 +681,17 @@ void main(){
       const frequency=r.frequency??1;
       switch(r.effect){
         case 'bloom':{
-          fill(resolve('base',r.base));
+          fill(colors?colors[0]:resolve('base',r.base));
           const size=Math.max(w,h)*s*.65;
-          for(let i=0;i<5;i++){
+          for(let i=0;i<Math.max(5,(colors?.length??0)-1);i++){
             const u=t*.32+i*2.4;
-            glow(w*(.5+.41*Math.cos(u)+(x-.5)*f*.32),h*(.5+.38*Math.sin(u*1.63)+(y-.5)*f*.32),size,i%2?a:b);
+            glow(w*(.5+.41*Math.cos(u)+(x-.5)*f*.32),h*(.5+.38*Math.sin(u*1.63)+(y-.5)*f*.32),size,colors?colors[1+i%(colors.length-1)]:i%2?a:b);
           }
           break;
         }
         case 'waves':{
           const base=resolve('base',r.base);
+          const reverse=colors?.slice().reverse();
           const stride=Math.max(2,Math.ceil(w/420));
           for(let i=0;i<w;i+=stride){
             const u=i/w*frequency/s;
@@ -634,7 +699,10 @@ void main(){
             const centre=h*(.5+shift+f*(y-.5)*Math.exp(-12*(i/w-x)**2));
             const spread=h*(.46+.17*Math.cos(7*u+t*.4));
             const grad=ctx.createLinearGradient(0,centre-spread,0,centre+spread);
-            [base,a,b,a,base].forEach((c,j)=>grad.addColorStop([0,.36,.51,.69,1][j],c));
+            if(colors){
+              stops(grad,colors,0,.5);
+              stops(grad,reverse,.5,1);
+            }else [base,a,b,a,base].forEach((c,j)=>grad.addColorStop([0,.36,.51,.69,1][j],c));
             ctx.fillStyle=grad;ctx.fillRect(i,0,stride,h);
           }
           break;
@@ -666,7 +734,9 @@ void main(){
           for(let i=0;i<w;i+=3){
             const cy=h*(.52+.17*Math.sin(i/w*6*s+t)+.09*Math.sin(i/w*12-t*.6))+(py-h/2)*f*Math.exp(-Math.abs(i-px)/R);
             const grad=ctx.createLinearGradient(0,cy-h*.6,0,cy+h*.22);
-            grad.addColorStop(0,'transparent');grad.addColorStop(.66,a);grad.addColorStop(.8,b);grad.addColorStop(1,'transparent');
+            grad.addColorStop(0,'transparent');if(colors)stops(grad,colors,.36,.82);
+            else {grad.addColorStop(.66,a);grad.addColorStop(.8,b);}
+            grad.addColorStop(1,'transparent');
             ctx.fillStyle=grad;ctx.globalAlpha=.62+.28*Math.sin(i*.026+t);ctx.fillRect(i,0,3,h);
           }
           break;
@@ -788,6 +858,6 @@ void main(){
     else background(host,r,clean,()=>{},true);
     return ()=>clean.forEach(fn=>fn());
   }
-  window.TVKitEffects={apply,reset,controls,validColour,controlValue,shaderCode,paramKey,iconSvg,arrowOptions,types,groups,screens,defaults,sample};
+  window.TVKitEffects={apply,reset,controls,validColour,controlValue,shaderCode,paramKey,iconSvg,arrowOptions,types,groups,screens,defaults,sample,paletteFor};
   if(window.TVKitEffectsConfig?.length)apply(window.TVKitEffectsConfig);
 })();

@@ -52,6 +52,7 @@ My background idea: `;
   }
   function validate(){
     for(const r of rows()){
+      if(r.palette?.some(v=>!v||v.length>256||!CSS.supports('color',v)))throw Error('Check each gradient colour in '+(r.name||r.effect)+'.');
       for(const key of ['gridParams','params'])for(const v of Object.values(r[key]||{})){
         if(typeof v==='string'&&!fx.validColour(v))throw Error('Use #RRGGBB or var(--colour-name) for shader colours.');
       }
@@ -87,6 +88,7 @@ My background idea: `;
     const number=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" step="any" data-fx="'+key+'" value="'+row[key]+'"></label>';
     const color=(key,label)=>'<label>'+label+'<span class="fx-color"><input type="color" data-swatch="'+key+'" value="'+(/^#[a-f0-9]{6}$/i.test(row[key])?row[key]:'#888888')+'"><input data-fx="'+key+'" value="'+esc(row[key])+'"></span></label>';
     const type=row.effect;
+    const gradient=['mesh','bloom','waves','grainWaves','aurora'].includes(type);
     const isTile=['tiles','pulse','diamond','cubes'].includes(type);
     if(isTile){row.tileSize??=42;row.tileGap??=2;row.trailTime??=1.2;}
     if(['waves','rays','pulse','cubes'].includes(type))row.frequency??=1;
@@ -107,7 +109,18 @@ My background idea: `;
       field('name','Name')+field('selector','Target selector')+button('fx-pick','Pick from canvas')+
       '<h3>Effect</h3>'+grid+'<h3>Appearance</h3>';
     if(bg){
-      if(type==='drafting')html+='<section id="tk-params">'+parameters()+'</section>';
+      if(gradient){
+        const palette=fx.paletteFor(row);
+        html+='<h3>Gradient colours</h3><p>Enter a colour or var(--color-ink). Use the arrows to reorder.</p>'+
+          palette.map((v,i)=>'<div class="fx-stop">'+
+            '<input type="color" aria-label="Pick colour '+(i+1)+'" data-fx="stop" data-index="'+i+'" value="'+(/^#[a-f0-9]{6}$/i.test(v)?v:'#888888')+'">'+
+            '<input aria-label="Colour '+(i+1)+'" data-fx="stop" data-index="'+i+'" value="'+esc(v)+'">'+
+            ['up','down','remove'].map((op,n)=>'<button type="button" aria-label="'+op+' colour '+(i+1)+'" data-act="fx-stop-'+op+'-'+i+'" '+
+              ([i===0,i===palette.length-1,palette.length<=2][n]?'disabled':'')+'>'+['↑','↓','×'][n]+'</button>').join('')+'</div>').join('')+
+          button('fx-stop-add','+ Add colour');
+        if(type==='grainWaves')html+='<p>First colour at the bottom, last at the top.</p><section id="tk-params">'+parameters()+'</section>';
+      }
+      else if(type==='drafting')html+='<section id="tk-params">'+parameters()+'</section>';
       else if(type!=='grain')html+=color('color','Primary')+(!['spotlight'].includes(type)?color('accent','Accent'):'');
       if(type==='glass')html+=field('texture','Source',['generated','background','image','url'])+
         (['url','image'].includes(row.texture)?field('image',row.texture==='image'?'Image selector':'Image URL'):'');
@@ -115,7 +128,6 @@ My background idea: `;
       if(type==='drafting'||type==='shader')html+='<p>Use #RRGGBB or a live CSS variable like var(--color-ink).</p>';
       if(isTile)html+='<div class="pair">'+number('tileSize','Tile size (px)',8,240)+number('tileGap','Gap (px)',0,32)+'</div>'+number('trailTime','Fade time (s)',.1,8);
       if(['waves','rays','pulse','cubes'].includes(type))html+=number('frequency','Frequency',.1,10);
-      if(['waves','bloom'].includes(type))html+=color('base','Base colour');
       html+=field('blend','Blend mode',['normal','screen','multiply','overlay','soft-light','difference'])+
         '<div class="pair">'+number('opacity','Opacity',0,1)+number('scale','Scale',.1,5)+'</div>'+
         '<h3>Motion</h3>'+field('trigger','Interaction',['pointer','click','scroll','ambient'])+
@@ -154,6 +166,19 @@ My background idea: `;
       button('fx-copy','Duplicate')+button('fx-remove','Delete','danger');
   }
   function action(key){
+    if(key.startsWith('fx-stop-')){
+      const list=[...fx.paletteFor(row)];
+      const [op,index]=key.slice(8).split('-'),i=Number(index);
+      if(op==='add')list.push('#ffffff');
+      else if(op==='remove'&&list.length>2)list.splice(i,1);
+      else if(op==='up'||op==='down'){
+        const j=i+(op==='up'?-1:1);
+        if(j<0||j>=list.length)return;
+        [list[i],list[j]]=[list[j],list[i]];
+      }
+      row.palette=list;
+      mark();render();show();return;
+    }
     if(key==='fx-prompt'){
       const text=app.querySelector('.guide textarea[readonly]');
       const select=()=>{text.focus();text.select();message('Press Ctrl+C or ⌘C to copy.');};
@@ -183,7 +208,7 @@ My background idea: `;
     }else if(key.startsWith('fx-open-'))row=items()[Number(key.slice(8))];
     else if(key==='fx-back')row=null;
     else if(key==='fx-copy'){
-      row={...row,params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
+      row={...row,palette:row.palette?.slice(),waveParams:{...row.waveParams},params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
       rows().push(row);mark();
     }else if(key==='fx-remove'){
       rows().splice(rows().indexOf(row),1);row=null;mark();
@@ -198,6 +223,15 @@ My background idea: `;
   }
   function input(el){
     const key=el.dataset.fx||el.dataset.swatch;
+    if(key==='stop'){
+      row.palette??=[...fx.paletteFor(row)];
+      row.palette[Number(el.dataset.index)]=el.value.trim();
+      if(el.type==='color')el.nextElementSibling.value=el.value;
+      else if(/^#[a-f0-9]{6}$/i.test(el.value))el.previousElementSibling.value=el.value;
+      mark();
+      if(row.palette.every(v=>CSS.supports('color',v)))redraw();
+      return;
+    }
     if(key==='parameter'){
       const params=row[fx.paramKey(row)] ||= {};
       const v=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;

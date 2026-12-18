@@ -181,6 +181,10 @@ $grid=array_merge($effect,array('effect'=>'drafting','hideOnLeave'=>true,'gridPa
 $savedGrid=TinkerValley\Kit\clean_effects(array($grid))[0];
 check_value($savedGrid['gridParams'],$grid['gridParams']);
 check_value($savedGrid['hideOnLeave'],true);
+$waves=array_merge($grid,array('effect'=>'grainWaves','palette'=>array_fill(0,32,'var(--ink)')));
+check_value(TinkerValley\Kit\clean_effects(array($waves))[0]['palette'],$waves['palette']);
+$waves['palette']=array('red');
+check_value(TinkerValley\Kit\clean_effects(array($waves)),false);
 $grid['gridParams']=array('u_ink'=>'var(--color-ink)','u_mark'=>'var(--accent, #ffffff)');
 check_value(TinkerValley\Kit\clean_effects(array($grid))[0]['gridParams'],$grid['gridParams']);
 foreach(array('waves','bloom','rays','beam','tiles','pulse','diamond','cubes') as $type){

@@ -14,6 +14,10 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ## Backgrounds and Buttons
 
+**Gradient colours** on Mesh gradient, Silk waves, Colour bloom, Aurora and Grain waves lets you add, move or remove stops (minimum two). Each accepts a CSS colour or a variable like `var(--color-ink, #101313)`. The palette follows theme changes and stays with the background when switching presets. Existing backgrounds keep their original rendering until you edit the palette.
+
+**Grain waves** uses WebGL. The first colour is at the bottom and the last at the top at angle zero. Adjust grain, wave height, frequency, softness, vertical offset and angle. Choose Ambient for hands-free motion or Pointer for a local ripple. Set strength to zero to disable pointer influence.
+
 Grid colour, crosshair colour and custom GLSL colour controls accept six-digit hex values or live CSS variables such as `var(--color-ink)` and `var(--color-accent, #167CA0)`. They resolve on the background element, including during GSAP theme changes.
 
 Try **Silk waves** or **Colour bloom** for three-colour gradients, **Prism rays** or **Stage light** for transparent lighting, and **Tile trail**, **Pulse tiles**, **Diamond tiles** or **Rising cubes** for interactive grids. Use Ambient for automatic movement. Tile size, gap and fade time control the grid and trail. Very dense grids are coarsened on large canvases to bound drawing work.
