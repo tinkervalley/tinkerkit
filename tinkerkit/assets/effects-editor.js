@@ -62,17 +62,18 @@ My background idea: `;
     const handles=bar.querySelectorAll('[data-handle]');
     const stops=fx.paletteFor(row).map((value,i)=>{
       const resolved=value.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]+))?\)/g,(_,name,fallback)=>style?.getPropertyValue(name).trim()||fallback||'');
-      const colour=CSS.supports('color',resolved)?resolved:'#888888';
+      const opacity=row.stopOpacity?.[i]??100;
+      const colour=fx.stopColour(CSS.supports('color',resolved)?resolved:'#888888',opacity);
       const handle=handles[i];
       handle.style.backgroundColor=colour;
       handle.style.left=values[i]+'%';
-      handle.title=values[i]+'% · '+value;
+      handle.title=values[i]+'% · '+value+' · '+opacity+'% opacity';
       handle.setAttribute('aria-valuenow',values[i]);
       handle.setAttribute('aria-valuemin',values[i-1]??0);
       handle.setAttribute('aria-valuemax',values[i+1]??100);
       return colour+' '+values[i]+'%';
     });
-    bar.style.backgroundImage='linear-gradient(to right,'+stops.join(',')+')';
+    bar.style.background='linear-gradient(to right,'+stops.join(',')+'), repeating-conic-gradient(#434955 0 25%, #242934 0 50%) 0 0/12px 12px';
   }
   function positionStop(i,value,typing=false){
     const list=positions();
@@ -111,6 +112,7 @@ My background idea: `;
   });
   app.addEventListener('change',e=>{
     if(e.target.dataset.fx==='position')e.target.value=positions()[e.target.dataset.index];
+    if(e.target.dataset.fx==='stopOpacity')e.target.value=row.stopOpacity?.[e.target.dataset.index]??100;
   });
   function validate(){
     for(const r of rows()){
@@ -182,7 +184,9 @@ My background idea: `;
             '<input aria-label="Colour '+(i+1)+'" data-fx="stop" data-index="'+i+'" value="'+esc(v)+'">'+
             '<span class="fx-percent"><input type="number" min="0" max="100" step="any" aria-label="Colour '+(i+1)+' percentage" data-fx="position" data-index="'+i+'" value="'+offsets[i]+'"></span>'+
             ['up','down','remove'].map((op,n)=>'<button type="button" aria-label="'+op+' colour '+(i+1)+'" data-act="fx-stop-'+op+'-'+i+'" '+
-              ([i===0,i===palette.length-1,palette.length<=2][n]?'disabled':'')+'>'+['↑','↓','×'][n]+'</button>').join('')+'</div>').join('')+
+              ([i===0,i===palette.length-1,palette.length<=2][n]?'disabled':'')+'>'+['↑','↓','×'][n]+'</button>').join('')+
+            '<div class="fx-alpha">Opacity<input type="range" min="0" max="100" step="0.1" aria-label="Stop '+(i+1)+' opacity slider" data-fx="stopOpacity" data-index="'+i+'" value="'+(row.stopOpacity?.[i]??100)+'">'+
+            '<span class="fx-percent"><input type="number" min="0" max="100" step="any" aria-label="Stop '+(i+1)+' opacity" data-fx="stopOpacity" data-index="'+i+'" value="'+(row.stopOpacity?.[i]??100)+'"></span></div></div>').join('')+
           '<div class="pair">'+button('fx-stop-add','+ Add colour')+button('fx-stop-even','Even spacing')+'</div>';
         if(type==='grainWaves')html+='<p>First colour at the bottom, last at the top.</p><section id="tk-params">'+parameters()+'</section>';
       }
@@ -246,13 +250,16 @@ My background idea: `;
           const j=gaps.indexOf(Math.max(...gaps));
           p.splice(j,0,Math.round(((p[j-1]??0)+gaps[j]/2)*10)/10);
           list.splice(j,0,'#ffffff');
-        }else list.push('#ffffff');
+          row.stopOpacity?.splice(j,0,100);
+        }else {list.push('#ffffff');row.stopOpacity?.push(100);}
       }
-      else if(op==='remove'&&list.length>2){list.splice(i,1);row.stopPositions?.splice(i,1);}
+      else if(op==='remove'&&list.length>2){list.splice(i,1);row.stopPositions?.splice(i,1);row.stopOpacity?.splice(i,1);}
       else if(op==='up'||op==='down'){
         const j=i+(op==='up'?-1:1);
         if(j<0||j>=list.length)return;
         [list[i],list[j]]=[list[j],list[i]];
+        const alpha=row.stopOpacity;
+        if(alpha)[alpha[i],alpha[j]]=[alpha[j],alpha[i]];
       }
       row.palette=list;
       mark();render();show();return;
@@ -286,7 +293,7 @@ My background idea: `;
     }else if(key.startsWith('fx-open-'))row=items()[Number(key.slice(8))];
     else if(key==='fx-back')row=null;
     else if(key==='fx-copy'){
-      row={...row,palette:row.palette?.slice(),stopPositions:row.stopPositions?.slice(),waveParams:{...row.waveParams},params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
+      row={...row,palette:row.palette?.slice(),stopPositions:row.stopPositions?.slice(),stopOpacity:row.stopOpacity?.slice(),waveParams:{...row.waveParams},params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
       rows().push(row);mark();
     }else if(key==='fx-remove'){
       rows().splice(rows().indexOf(row),1);row=null;mark();
@@ -301,6 +308,15 @@ My background idea: `;
   }
   function input(el){
     const key=el.dataset.fx||el.dataset.swatch;
+    if(key==='stopOpacity'){
+      if(!Number.isFinite(el.valueAsNumber))return;
+      row.palette??=[...fx.paletteFor(row)];
+      row.stopOpacity??=row.palette.map(()=>100);
+      const value=Math.max(0,Math.min(100,Math.round(el.valueAsNumber*10)/10));
+      row.stopOpacity[el.dataset.index]=value;
+      for(const field of el.closest('.fx-alpha').querySelectorAll('input'))if(field!==el)field.value=value;
+      paintRamp();redraw();mark();return;
+    }
     if(key==='position'){
       if(Number.isFinite(el.valueAsNumber))positionStop(Number(el.dataset.index),el.valueAsNumber,true);
       return;

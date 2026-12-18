@@ -172,6 +172,9 @@ void main(){
     if(['waves','bloom'].includes(r.effect))return [r.base,r.color,r.accent];
     return [r.color,r.accent];
   }
+  function stopColour(colour,opacity=100){
+    return opacity===100?colour:'color-mix(in srgb, '+colour+' '+opacity+'%, transparent)';
+  }
   function stops(grad,colors,positions,lo=0,hi=1){
     colors.forEach((c,i)=>{
       const fraction=positions ? positions[i]/100 : i/(colors.length-1);
@@ -662,7 +665,7 @@ void main(){
       if(node.style.opacity!==opacity)node.style.opacity=opacity;
       if(reveal && canvas.style.opacity!=='1')canvas.style.opacity='1';
       const colors=(r.effect==='grainWaves'||r.palette?.length>=2)
-        ?paletteFor(r).map((v,i)=>resolve('stop'+i,v)):null;
+        ?paletteFor(r).map((v,i)=>stopColour(resolve('stop'+i,v),r.stopOpacity?.[i])):null;
       if(renderGL)return renderGL(t,x,y,a,b,s,f,colors);
       ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.globalAlpha=1;
       const fill=(c)=>{ctx.fillStyle=c;ctx.fillRect(0,0,w,h);};
@@ -876,6 +879,6 @@ void main(){
     else background(host,r,clean,()=>{},true);
     return ()=>clean.forEach(fn=>fn());
   }
-  window.TVKitEffects={apply,reset,controls,validColour,controlValue,shaderCode,paramKey,iconSvg,arrowOptions,types,groups,screens,defaults,sample,paletteFor};
+  window.TVKitEffects={apply,reset,controls,validColour,controlValue,shaderCode,paramKey,iconSvg,arrowOptions,types,groups,screens,defaults,sample,paletteFor,stopColour};
   if(window.TVKitEffectsConfig?.length)apply(window.TVKitEffectsConfig);
 })();

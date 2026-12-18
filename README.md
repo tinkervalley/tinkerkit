@@ -14,6 +14,8 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ## Backgrounds and Buttons
 
+Each gradient stop has a separate **Opacity** slider and percentage field. A stop at 25% using `var(--color-ink)` stays at 25% as the site changes theme. If the colour already has transparency, the two alpha values multiply. The overall layer opacity still applies. Existing stops default to 100%.
+
 Drag the handles on the gradient bar or enter a percentage to one decimal place. Arrow keys move a focused handle by 1%, Shift + arrow by 10%. Stops stay between their neighbours; matching percentages make a hard edge. Use the row arrows to exchange colours and **Even spacing** to reset positions. Once positioned, new stops go into the widest gap. Positions follow the effect’s colour range: Grain Waves runs bottom to top at zero rotation, Silk Waves mirrors the ramp, and positioned Colour Bloom uses radial ramps.
 
 **Gradient colours** on Mesh gradient, Silk waves, Colour bloom, Aurora and Grain waves lets you add, move or remove stops (minimum two). Each accepts a CSS colour or a variable like `var(--color-ink, #101313)`. The palette follows theme changes and stays with the background when switching presets. Existing backgrounds keep their original rendering until you edit the palette.

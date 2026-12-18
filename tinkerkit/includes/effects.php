@@ -27,6 +27,13 @@ function clean_effects( $rows ) {
 				$item['palette'][]=trim($stop);
 			}
 		}
+		if ( isset($row['stopOpacity']) ) {
+			if ( ! isset($item['palette']) || ! is_array($row['stopOpacity']) || count($row['stopOpacity'])!==count($item['palette']) ) return false;
+			foreach ( $row['stopOpacity'] as $opacity ) {
+				if ( ! is_numeric($opacity) || ! is_finite((float)$opacity) || $opacity<0 || $opacity>100 ) return false;
+				$item['stopOpacity'][]=(float)$opacity;
+			}
+		}
 		if ( isset($row['stopPositions']) ) {
 			if ( ! isset($item['palette']) || ! is_array($row['stopPositions']) || count($row['stopPositions'])!==count($item['palette']) ) return false;
 			$last=0;

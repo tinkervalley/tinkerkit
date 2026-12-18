@@ -74,6 +74,21 @@ const assert=require('node:assert/strict');
       await page.evaluate(()=>{wave.stopPositions[1]=80;});
       await page.waitForFunction(()=>sample()==='1,1',null,{timeout:4000});
       console.log('Live gradient stop movement passed');
+      await page.evaluate(()=>{
+        wave.palette=['var(--ink)','var(--ink)','var(--ink)'];
+        wave.stopOpacity=[25,25,25];
+        window.alphaPixel=()=>{
+          const gl=document.querySelector('canvas').getContext('webgl'),data=new Uint8Array(4);
+          gl.readPixels(210,110,1,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+          return data;
+        };
+      });
+      await page.waitForFunction(()=>Math.abs(alphaPixel()[3]-64)<=1&&alphaPixel()[2]>60,null,{timeout:4000});
+      await page.evaluate(()=>document.documentElement.style.setProperty('--ink','#ff0000'));
+      await page.waitForFunction(()=>Math.abs(alphaPixel()[3]-64)<=1&&alphaPixel()[0]>60,null,{timeout:4000});
+      await page.evaluate(()=>wave.stopOpacity=[0,0,0]);
+      await page.waitForFunction(()=>alphaPixel()[3]===0,null,{timeout:4000});
+      console.log('Live stop opacity passed');
     }
     const original=await page.locator('.cta').innerHTML();
     await page.evaluate(()=>{window.hits=0;document.querySelector('.cta').addEventListener('click',()=>hits++)});

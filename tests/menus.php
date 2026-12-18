@@ -185,6 +185,11 @@ $waves=array_merge($grid,array('effect'=>'grainWaves','palette'=>array_fill(0,32
 check_value(TinkerValley\Kit\clean_effects(array($waves))[0]['palette'],$waves['palette']);
 $positions=array_merge($waves,array('palette'=>array('red','blue','green'),'stopPositions'=>array(0,37.5,100)));
 check_value(TinkerValley\Kit\clean_effects(array($positions))[0]['stopPositions'],array(0.0,37.5,100.0));
+$positions['stopOpacity']=array(0,25.5,100);
+check_value(TinkerValley\Kit\clean_effects(array($positions))[0]['stopOpacity'],array(0.0,25.5,100.0));
+foreach(array(array(0,101,50),array(0,100),array(-1,20,80)) as $bad){
+	check_value(TinkerValley\Kit\clean_effects(array(array_merge($positions,array('stopOpacity'=>$bad)))),false);
+}
 foreach(array(array(0,80,40),array(0,100),array(-1,20,101)) as $bad){
 	$positions['stopPositions']=$bad;
 	check_value(TinkerValley\Kit\clean_effects(array($positions)),false);

@@ -115,6 +115,8 @@ p{color:#94a2b5;padding:10px}
 .fx-percent input::-webkit-inner-spin-button,.fx-percent input::-webkit-outer-spin-button{appearance:none;margin:0}
 .fx-stop input,.fx-stop button{min-width:0;width:100%;height:30px;padding:3px}
 .fx-stop button:disabled{opacity:.28}
+.fx-alpha{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr 53px;align-items:center;gap:8px;color:#c0c8d5;font-size:12px;margin:1px 0 5px}
+.fx-alpha input[type=range]{padding:0;accent-color:var(--accent);cursor:pointer}
 .fx-color input[type=color]{width:36px;padding:1px;flex-shrink:0;height:32px}
 .fx-group summary{padding:8px 0;font-weight:600;color:#dfe6f2}
 .fx-group[open] summary{color:var(--accent)}
