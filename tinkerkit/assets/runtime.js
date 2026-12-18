@@ -140,6 +140,66 @@
     return instances.flatMap((instance) => instance[property] || []);
   }
 
+  // Let the browser resolve both ends of a CSS animation against the live
+  // cascade. Only GSAP advances its clock (including stagger, seek and reverse).
+  gsap.registerPlugin({
+    name: 'tkLiveCSS',
+    rawVars: true,
+    init(target, spec) {
+      if (typeof spec?.apply !== 'function') return false;
+      this.apply = spec.apply;
+      this.target = target;
+      this.start = spec.start;
+      return true;
+    },
+    render(ratio, data) {
+      data.apply(data.target, data.start ? 0 : ratio);
+    }
+  });
+
+  function liveStyles(method, from, to, context) {
+    if (method === 'set' || !window.Element.prototype.animate) return;
+    const explicit = method === 'fromTo';
+    const first = {offset:0}, last = {offset:1};
+    for (const key of Object.keys(to)) {
+      const start = explicit ? from[key] : undefined;
+      if (![start,to[key]].some(v => typeof v === 'string' && v.includes('var('))) continue;
+      // Custom properties can swap each other; keep their atomic snapshot.
+      // GSAP aliases (x, y, scale, etc.) must stay with its transform engine.
+      if (key.startsWith('--') || ['transform','translate','rotate','scale','x','y'].includes(key)) continue;
+      const property = key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      if (!(property in document.documentElement.style) || ['offset','easing','composite'].includes(property)) continue;
+      const cssValue = v => typeof v === 'number' ? v + (gsap.config().units[property] || '') : v;
+      if (start != null) first[property] = cssValue(start);
+      last[property] = cssValue(to[key]);
+      delete from[key];
+      delete to[key];
+    }
+    if (Object.keys(last).length === 1) return;
+    const players = new Map();
+    const implicit = Object.keys(first).length === 1;
+    function apply(target, ratio) {
+      let player = players.get(target);
+      if ((implicit && ratio === 0) || gsap.core.reverting()) {
+        player?.cancel();
+        players.delete(target);
+        return;
+      }
+      if (!player) {
+        player = target.animate([first,last], {duration:1000,fill:'both'});
+        player.pause();
+        players.set(target,player);
+      }
+      player.currentTime = ratio * 1000;
+    }
+    to.tkLiveCSS = {apply};
+    if (explicit) from.tkLiveCSS = {apply,start:true};
+    context.stepCleanups.push(() => {
+      players.forEach(player => player.cancel());
+      players.clear();
+    });
+  }
+
   function normalizeVars(vars, method) {
     const output = Object.assign({}, vars || {});
     // GSAP treats var() on a custom property as a discrete string. Read the
@@ -219,7 +279,7 @@
         if (flipOwners.get(target)?.release === release) flipOwners.delete(target);
       });
     };
-    context.flipCleanups.push(release);
+    context.stepCleanups.push(release);
     const proxy = {get amount() { return 0; }, set amount(value) {
       const reversing = value < previous;
       previous = value;
@@ -266,7 +326,7 @@
   }
 
   function buildTimeline(config, trigger, event, matches) {
-    const context = {trigger, event, splits: [], animationTargets: [], flipCleanups: []};
+    const context = {trigger, event, splits: [], animationTargets: [], stepCleanups: []};
     const timelineOptions = Object.assign({}, config.timeline || {});
     // Always construct non-scroll timelines while paused so all immediateRender
     // states exist before playback begins. This prevents zero-delay load flicker.
@@ -290,13 +350,14 @@
       if (!targets.length) return;
       const fromVars = normalizeVars(step.fromVars, step.method);
       const toVars = normalizeVars(step.toVars, step.method);
+      liveStyles(step.method, fromVars, toVars, context);
       if (step.method === 'fromTo') timeline.fromTo(targets, fromVars, toVars, position);
       else if (step.method === 'from') timeline.from(targets, toVars, position);
       else if (step.method === 'set') timeline.set(targets, toVars, position);
       else timeline.to(targets, toVars, position);
     });
     timeline.data = Object.assign({}, timeline.data, {tvGsap: true, configId: config.id, trigger, splits: context.splits, animationTargets: unique(context.animationTargets)});
-    timeline.data.releaseFlips = () => context.flipCleanups.slice().reverse().forEach(cleanup => cleanup());
+    timeline.data.releaseFlips = () => context.stepCleanups.slice().reverse().forEach(cleanup => cleanup());
     if (config.trigger?.type === 'load') timeline.play();
     return timeline;
   }

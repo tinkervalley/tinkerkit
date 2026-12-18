@@ -27,6 +27,46 @@ const assert = require('node:assert/strict');
       assert.deepEqual(await frame(method,0.5),['rgb(128, 128, 128)','rgb(128, 0, 0)']);
       await frame(method,1);
     }
+    const live = await browser.newPage();
+    await live.setContent(`<style>
+      :root{--ink:#000;--paper:#fff}
+      button{--hover-bg:var(--paper);background-color:var(--ink);color:var(--paper)}
+    </style><button id="to">To</button><button id="from">From</button><button id="fromTo">Both</button>`);
+    await live.evaluate(() => {
+      window.TVGSAP_CONFIG = ['to','from','fromTo','theme'].map(id => ({
+        id,trigger:{type:'hover',selector:id==='theme'?'html':'#'+id,separate:true,reverseOnLeave:true},
+        steps:[{method:id==='theme'?'to':id,targets:[{scope:'trigger',selector:'&'}],
+          fromVars:id==='fromTo'?{backgroundColor:'var(--ink)',color:'var(--paper)'}:{},
+          toVars:{duration:1,ease:'none',immediateRender:false,...(id==='theme'
+            ? {'--ink':'var(--paper)','--paper':'var(--ink)'}
+            : {backgroundColor:'var(--hover-bg)',color:'var(--ink)',y:10})}}]
+      }));
+    });
+    for (const file of ['vendor/gsap/gsap.min.js','assets/runtime.js']) {
+      await live.addScriptTag({path:'tinkerkit/'+file});
+    }
+    for (const id of ['to','from','fromTo']) {
+      const samples = await live.evaluate(id => {
+        const button = document.getElementById(id);
+        const tween = TVGSAP.get(id), theme = TVGSAP.get('theme');
+        const read = () => getComputedStyle(button).backgroundColor;
+        const phase = id==='from'?0.75:0.25;
+        tween.pause().progress(phase);
+        const values = [read()];
+        theme.pause().progress(1);
+        values.push(read());
+        tween.progress(id==='from'?1:0);
+        values.push(read(),button.style.backgroundColor,button.style.color);
+        tween.progress(phase);
+        values.push(read());
+        theme.progress(0);
+        values.push(read());
+        return values;
+      }, id);
+      const rgb = n => 'rgb('+[n,n,n].join(', ')+')';
+      assert.deepEqual(samples,[rgb(64),rgb(191),rgb(255),'','',rgb(191),rgb(64)],id);
+    }
+    assert.equal(await live.evaluate(()=>{TVGSAP.destroy();return document.getAnimations().length;}),0);
     console.log('CSS variable checks passed');
   } finally { await browser.close(); }
 })();

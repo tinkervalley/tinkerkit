@@ -63,6 +63,12 @@ The optional history records the last 10 attempts while enabled and tests even w
 
 Go to **Settings → TinkerKit** and select the roles that should not see the admin bar on the front end. Save Changes. Any selected role hides the bar for a multi-role user. No roles are selected by default. This does not change dashboard access or override users who already hide the bar.
 
+## Live CSS variables in GSAP Visual
+
+Use `backgroundColor: var(--hover-bg)` and `color: var(--hover-text)` in a **To** step. Define those variables in Bricks on each button. Standard CSS properties with variable references follow the current theme during playback and while held. Reversing to the beginning releases the effect so the original CSS applies. No refresh action is needed.
+
+GSAP controls timing; the browser resolves CSS keyframes for To, From and FromTo. Explicit FromTo starting values still apply at zero. GSAP transform aliases use their normal handling. Steps that animate custom properties themselves (such as swapping `--ink` and `--paper`) still capture their source values together at initialization to avoid circular references.
+
 ## Workspace and folders
 
 The toolbar button hides and reopens the same screen during a Bricks session. Closing resets live playback but keeps unsaved changes. Save before leaving or reloading the page.
