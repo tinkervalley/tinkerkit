@@ -42,7 +42,7 @@ My background idea: `;
         const v=fx.controlValue(c,row[fx.paramKey(row)]);
         const attr='data-fx="parameter" data-param="'+c.name+'"';
         if(c.type==='toggle')return '<label class="check"><input type="checkbox" '+attr+(v?' checked':'')+'>'+esc(c.label)+'</label>';
-        if(c.type==='color')return '<label>'+esc(c.label)+'<input type="color" '+attr+' value="'+v+'"></label>';
+        if(c.type==='color')return '<label>'+esc(c.label)+'<span class="fx-color"><input type="color" data-fx="parameter" data-colour="'+c.name+'" value="'+(v.startsWith('#')?v:c.initial)+'"><input '+attr+' placeholder="var(--color-ink)" value="'+esc(v)+'"></span></label>';
         return '<label>'+esc(c.label)+'<span class="tk-param"><input type="range" '+attr+' min="'+c.min+'" max="'+c.max+'" step="'+c.step+'" value="'+v+'"><b>'+v+'</b></span></label>';
       }).join('')+button('fx-defaults','Reset custom controls');
     }catch(e){return '<p role="alert">'+esc(e.message)+'</p>';}
@@ -52,6 +52,9 @@ My background idea: `;
   }
   function validate(){
     for(const r of rows()){
+      for(const key of ['gridParams','params'])for(const v of Object.values(r[key]||{})){
+        if(typeof v==='string'&&!fx.validColour(v))throw Error('Use #RRGGBB or var(--colour-name) for shader colours.');
+      }
       if(!r.published)continue;
       if(!r.selector.trim())throw Error('Enter a selector for '+(r.name||r.effect)+'.');
       for(const selector of [r.selector,r.source,r.texture==='image'?r.image:'']){
@@ -84,6 +87,9 @@ My background idea: `;
     const number=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" step="any" data-fx="'+key+'" value="'+row[key]+'"></label>';
     const color=(key,label)=>'<label>'+label+'<span class="fx-color"><input type="color" data-swatch="'+key+'" value="'+(/^#[a-f0-9]{6}$/i.test(row[key])?row[key]:'#888888')+'"><input data-fx="'+key+'" value="'+esc(row[key])+'"></span></label>';
     const type=row.effect;
+    const isTile=['tiles','pulse','diamond','cubes'].includes(type);
+    if(isTile){row.tileSize??=42;row.tileGap??=2;row.trailTime??=1.2;}
+    if(['waves','rays','pulse','cubes'].includes(type))row.frequency??=1;
     const arrow=type.startsWith('arrow')&&type!=='arrow';
     if(arrow)Object.assign(row,fx.arrowOptions(row));
     row.arrowSide ||= 'after';row.arrowSize ||= 'medium';
@@ -106,13 +112,17 @@ My background idea: `;
       if(type==='glass')html+=field('texture','Source',['generated','background','image','url'])+
         (['url','image'].includes(row.texture)?field('image',row.texture==='image'?'Image selector':'Image URL'):'');
       if(type==='shader')html+='<label>GLSL fragment body<textarea rows="10" data-fx="shader">'+esc(row.shader)+'</textarea></label><p>Uniforms: u_time, u_resolution, u_mouse, u_color, u_accent, u_scale, u_strength. Use trusted shaders only.</p><section id="tk-params">'+parameters()+'</section><details class="guide"><summary>AI instructions</summary><p>Copy this prompt, append your idea and paste the response into the shader box above.</p><textarea readonly rows="8">'+esc(prompt)+'</textarea>'+button('fx-prompt','Copy AI instructions')+'</details>';
+      if(type==='drafting'||type==='shader')html+='<p>Use #RRGGBB or a live CSS variable like var(--color-ink).</p>';
+      if(isTile)html+='<div class="pair">'+number('tileSize','Tile size (px)',8,240)+number('tileGap','Gap (px)',0,32)+'</div>'+number('trailTime','Fade time (s)',.1,8);
+      if(['waves','rays','pulse','cubes'].includes(type))html+=number('frequency','Frequency',.1,10);
+      if(['waves','bloom'].includes(type))html+=color('base','Base colour');
       html+=field('blend','Blend mode',['normal','screen','multiply','overlay','soft-light','difference'])+
         '<div class="pair">'+number('opacity','Opacity',0,1)+number('scale','Scale',.1,5)+'</div>'+
         '<h3>Motion</h3>'+field('trigger','Interaction',['pointer','click','scroll','ambient'])+
         (row.trigger!=='ambient'?field('source','Interaction selector (optional)'):'')+
         (row.trigger==='pointer'?check('hideOnLeave','Hide when pointer leaves',row.hideOnLeave??type==='drafting')+'<p>Start hidden and fade out when the pointer leaves the interaction area.</p>':'')+
         '<div class="pair">'+(type==='drafting'&&row.trigger!=='ambient'?'':number('speed','Speed',0,5))+number('strength','Strength',0,3)+'</div>'+
-        (['lines','particles','dots','spotlight','aurora'].includes(type)?number('radius','Radius (px)',10,1200):'')+
+        (['lines','particles','dots','spotlight','beam','rays','pulse','cubes'].includes(type)?number('radius','Radius (px)',10,1200):'')+
         '<h3>Performance</h3><div class="pair">'+number('fps','FPS cap',1,60)+number('quality','Resolution',.25,2)+'</div>';
     }else{
       html+=check('forceColor','Override Bricks base colours')+(row.forceColor?color('base','Background')+color('text','Label'):'')+
@@ -191,7 +201,9 @@ My background idea: `;
     if(key==='parameter'){
       const params=row[fx.paramKey(row)] ||= {};
       const v=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;
-      params[el.dataset.param]=v;
+      params[el.dataset.param||el.dataset.colour]=typeof v==='string'?v.trim():v;
+      if(el.dataset.colour)el.nextElementSibling.value=v;
+      if(el.previousElementSibling?.dataset.colour && /^#[a-f0-9]{6}$/i.test(v))el.previousElementSibling.value=v;
       if(el.type==='range')el.nextElementSibling.textContent=v;
       redraw();mark();return;
     }

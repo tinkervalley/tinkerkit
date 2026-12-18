@@ -14,6 +14,10 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ## Backgrounds and Buttons
 
+Grid colour, crosshair colour and custom GLSL colour controls accept six-digit hex values or live CSS variables such as `var(--color-ink)` and `var(--color-accent, #167CA0)`. They resolve on the background element, including during GSAP theme changes.
+
+Try **Silk waves** or **Colour bloom** for three-colour gradients, **Prism rays** or **Stage light** for transparent lighting, and **Tile trail**, **Pulse tiles**, **Diamond tiles** or **Rising cubes** for interactive grids. Use Ambient for automatic movement. Tile size, gap and fade time control the grid and trail. Very dense grids are coarsened on large canvases to bound drawing work.
+
 Choose **Backgrounds → Drafting grid** for a transparent grid with a soft cursor reveal. Adjust spacing, radius, softness, thickness, major line interval, colours and registration marks directly in the panel. The grid requires WebGL. No GLSL or extra CSS is needed.
 
 Under **Motion → Interaction → Pointer**, enable **Hide when pointer leaves** on any background. The effect starts hidden, follows the pointer and fades out on exit. The interaction selector, when supplied, defines the active area. This is on by default for Drafting grid only. With reduced motion enabled, pointer-only reveals remain hidden.

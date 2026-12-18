@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 function clean_effects( $rows ) {
 	if ( ! is_array( $rows ) ) return false;
 	$types = array(
-		'backgrounds'=>array( 'mesh','aurora','dots','drafting','lines','particles','spotlight','grain','glass','shader' ),
+		'backgrounds'=>array( 'mesh','waves','bloom','aurora','dots','drafting','lines','particles','spotlight','rays','beam','tiles','pulse','diamond','cubes','grain','glass','shader' ),
 		'buttons'=>array( 'arrowSlide','arrowUp','arrowCircle','arrowRotate','arrowLong','arrowDouble','arrowDrop','arrowBox','arrowSwitch','arrow','mask','ripple','edge','center','twin','wave','rings','bubble','dot','dotGrow','dotswap','flip','flipDown','flipSide','reel','marquee','marqueeBack','blur','split','prism','prismSide','sweep','anyside','pixels','stripes','strip','layers','rainbow','crystal','micro','shine','outline','lift','press','magnet','stretch','glow','soft','nudge' ),
 	);
 	$out = array();
@@ -27,9 +27,15 @@ function clean_effects( $rows ) {
 			foreach ( $row[$group] as $name=>$value ) {
 				if ( ! preg_match( '/^u_[A-Za-z][A-Za-z0-9_]{0,39}$/D', $name ) ) return false;
 				if ( ! is_bool( $value ) && ! is_int( $value ) && ! ( is_float( $value ) && is_finite( $value ) )
-					&& ! ( is_string( $value ) && preg_match( '/^#[a-f0-9]{6}$/iD', $value ) ) ) return false;
+					&& ! ( is_string( $value ) && strlen($value)<=256 && preg_match( '/^(?:#[a-fA-F0-9]{6}|var\(\s*--[\w-]+\s*(?:,\s*#[a-fA-F0-9]{6}\s*)?\))$/D', $value ) ) ) return false;
 				$item[$group][$name] = $value;
 			}
+		}
+		foreach ( array('tileSize'=>array(8,240),'tileGap'=>array(0,32),'trailTime'=>array(.1,8),'frequency'=>array(.1,10)) as $key=>$range ) {
+			if ( ! isset($row[$key]) ) continue;
+			$n=$row[$key];
+			if ( ! is_numeric($n) || ! is_finite((float)$n) || $n<$range[0] || $n>$range[1] ) return false;
+			$item[$key]=(float)$n;
 		}
 		foreach ( array(
 			'screen'=>array( 'all','desktop','tablet','mobileLandscape','mobilePortrait','mobileDown','aboveMobile','tabletDown' ),

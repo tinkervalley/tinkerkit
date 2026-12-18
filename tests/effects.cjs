@@ -39,6 +39,24 @@ const assert=require('node:assert/strict');
       await page.mouse.move(550,400);
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('canvas')).opacity==='0');
     }
+    if(await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){
+      await page.evaluate(()=>{
+        document.documentElement.style.cssText='--ink:#ff0000;--mark:#00ff00';
+        TVKitEffects.apply([{...TVKitEffects.defaults('backgrounds'),selector:'.box',effect:'drafting',hideOnLeave:false,gridParams:{u_ink:'var(--ink)',u_mark:'var(--mark)'}}]);
+        window.sample=()=>{
+          const gl=document.querySelector('canvas').getContext('webgl');
+          const data=new Uint8Array(4);
+          return [210,224].map(x=>{
+            gl.readPixels(x,110,1,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+            return data.indexOf(Math.max(...data.slice(0,3)));
+          }).join();
+        };
+      });
+      await page.waitForFunction(()=>sample()==='1,0',null,{timeout:4000});
+      await page.evaluate(()=>document.documentElement.style.cssText='--ink:#00ff00;--mark:#0000ff');
+      await page.waitForFunction(()=>sample()==='2,1',null,{timeout:4000});
+      console.log('Live grid and crosshair colours passed');
+    }
     const original=await page.locator('.cta').innerHTML();
     await page.evaluate(()=>{window.hits=0;document.querySelector('.cta').addEventListener('click',()=>hits++)});
     for(const effect of Object.keys(types.buttons)){

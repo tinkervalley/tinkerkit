@@ -181,6 +181,14 @@ $grid=array_merge($effect,array('effect'=>'drafting','hideOnLeave'=>true,'gridPa
 $savedGrid=TinkerValley\Kit\clean_effects(array($grid))[0];
 check_value($savedGrid['gridParams'],$grid['gridParams']);
 check_value($savedGrid['hideOnLeave'],true);
+$grid['gridParams']=array('u_ink'=>'var(--color-ink)','u_mark'=>'var(--accent, #ffffff)');
+check_value(TinkerValley\Kit\clean_effects(array($grid))[0]['gridParams'],$grid['gridParams']);
+foreach(array('waves','bloom','rays','beam','tiles','pulse','diamond','cubes') as $type){
+	$grid['effect']=$type;
+	check_value(TinkerValley\Kit\clean_effects(array($grid))[0]['effect'],$type);
+}
+$grid['gridParams']['u_mark']='var(--ink);color:red';
+check_value(TinkerValley\Kit\clean_effects(array($grid)),false);
 $effect['shader']="void main(){ gl_FragColor=vec4(1.); }";
 check_value( TinkerValley\Kit\clean_effects(array($effect))[0]['shader'], $effect['shader'] );
 $effect['params']=array('u_test'=>false,'u_color2'=>'#ffffff','u_bands'=>4.5);
