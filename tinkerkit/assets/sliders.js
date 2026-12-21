@@ -285,36 +285,6 @@
         }
         const styles=copyStyles(copies);
         if(styles)saved.push(()=>styles.remove());
-        function prepare(card){
-          card.classList.remove('bricks-lazy-hidden');
-          card.querySelectorAll('.bricks-lazy-hidden').forEach(node=>node.classList.remove('bricks-lazy-hidden'));
-          for(const image of [card,...card.querySelectorAll('source,img')]){
-            if(!image.matches('source,img'))continue;
-            if(card.hasAttribute('data-tk-copy') && image.matches('img'))image.loading='eager';
-            for(const key of ['sizes','srcset','src']){
-              if(image.dataset[key]&&image.getAttribute(key)!==image.dataset[key])image.setAttribute(key,image.dataset[key]);
-            }
-          }
-        }
-        // A rail-relative observer can't tell if the entire slider is below
-        // the fold. Leave Bricks lazy markers intact until the rail is near.
-        const ahead=new IntersectionObserver(entries=>{
-          for(const entry of entries)if(entry.isIntersecting){
-            prepare(entry.target);
-            ahead.unobserve(entry.target);
-          }
-        },{root:el,rootMargin:'0px '+el.clientWidth+'px'});
-        const nearby=new IntersectionObserver(entries=>{
-          if(!entries.some(entry=>entry.isIntersecting))return;
-          nearby.disconnect();
-          const buffer=Math.ceil(rule.auto?1:rule.count)+1;
-          for(const group of [before,cards,after])group.forEach((card,i)=>{
-            if(i<buffer||i>=cards.length-buffer)prepare(card);
-            else ahead.observe(card);
-          });
-        },{rootMargin:'600px 0px'});
-        nearby.observe(el);
-        saved.push(()=>{nearby.disconnect();ahead.disconnect();});
         el.prepend(...before);el.append(...after);
         const rail=el.getBoundingClientRect();
         stops=[...before,...cards,...after].map(card=>{
@@ -417,7 +387,27 @@
       on(window,'pointerup',finish);on(window,'pointercancel',finish);
       on(el,'click',e=>{if(suppress){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
     }
+    function prepare(card){
+      card.classList.remove('bricks-lazy-hidden');
+      card.querySelectorAll('.bricks-lazy-hidden').forEach(node=>node.classList.remove('bricks-lazy-hidden'));
+      for(const image of [card,...card.querySelectorAll('source,img')]){
+        if(!image.matches('source,img'))continue;
+        if(image.matches('img'))image.loading='eager';
+        for(const key of ['sizes','srcset','src']){
+          if(image.dataset[key]&&image.getAttribute(key)!==image.dataset[key])image.setAttribute(key,image.dataset[key]);
+        }
+      }
+    }
     measure();
+    // Load each slider as a unit so a swipe never has to trigger a card request.
+    const nearby=new IntersectionObserver(entries=>{
+      if(events.signal.aborted || !entries.some(entry=>entry.isIntersecting))return;
+      nearby.disconnect();
+      cards.forEach(prepare);
+      copies.forEach(prepare);
+    },{rootMargin:'400px 0px'});
+    nearby.observe(el);
+    saved.push(()=>nearby.disconnect());
     if(ticker && looping && period>0){
       // Keep fractional progress separately: many browsers round scrollLeft.
       const motion=matchMedia('(prefers-reduced-motion: reduce)');

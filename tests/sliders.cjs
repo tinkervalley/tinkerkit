@@ -132,7 +132,7 @@ const base='tinkerkit/assets/';
       document.body.style.paddingTop='';
     });
     await page.waitForSelector('[data-tk-copy] img[src]',{state:'attached'});
-    assert.equal(await page.locator('#brxe-card img').getAttribute('loading'),'lazy');
+    assert.equal(await page.locator('#brxe-card img').getAttribute('loading'),'eager');
     for(const snap of [true,false]){
       await page.evaluate(({s,snap})=>{
         Object.assign(s.rules.portrait,{loop:true,snap});
@@ -320,6 +320,20 @@ const base='tinkerkit/assets/';
     m=await metrics();near(m.left,0);near(m.right,376);
     await page.evaluate(()=>window.TVKitSliders.reset());
     assert.equal((await metrics()).display,'grid');
+    // A non-looping rail should load even the last card before the first swipe.
+    await page.evaluate(s=>{
+      document.body.style.paddingTop='3000px';
+      document.querySelector('main').innerHTML='<article class="bricks-lazy-hidden"><img loading="lazy" data-src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="></article>'.repeat(10);
+      s.rules.portrait.loop=false;
+      TVKitSliders.apply([s]);
+    },settings);
+    await page.waitForTimeout(150);
+    assert.equal(await track.locator('.bricks-lazy-hidden img:not([src])').count(),10);
+    await page.evaluate(()=>scrollTo(0,2500));
+    await page.waitForSelector('article:last-child img[src]',{state:'attached',timeout:2000});
+    assert.equal(await track.locator('.bricks-lazy-hidden').count(),0);
+    assert.equal(await track.locator('img[loading="eager"][src]').count(),10);
+    assert.equal(await track.evaluate(el=>el.scrollLeft),0);
     assert.deepEqual(errors,[]);
     console.log('Responsive slider checks passed');
   }finally{await browser.close();}
