@@ -2,6 +2,7 @@
 define( 'ABSPATH', __DIR__ );
 define( 'MINUTE_IN_SECONDS', 60 );
 function add_action( ...$args ) {}
+function register_deactivation_hook( ...$args ) {}
 function add_filter( ...$args ) {}
 function plugin_basename( $file ) { return basename( dirname( $file ) ) . '/' . basename( $file ); }
 function get_site_transient( $key ) { return $GLOBALS['cached'] ?? false; }

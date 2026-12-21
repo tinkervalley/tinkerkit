@@ -22,6 +22,7 @@ jobs:
           php tests/settings.php
           php tests/forms.php
           php tests/mail.php
+          php tests/performance.php
       - name: Publish WordPress package
         env:
           GH_TOKEN: ${{ github.token }}

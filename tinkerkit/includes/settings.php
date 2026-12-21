@@ -37,6 +37,19 @@ final class Settings {
 		?>
 		<div class="wrap">
 			<h1>TinkerKit</h1>
+			<?php
+			$tab = isset( $_GET['mail_notice'] ) ? 'mail' : sanitize_key( $_GET['tab'] ?? 'general' );
+			$tabs = array( 'general'=>'General', 'cron'=>'WP-Cron', 'cache'=>'Page cache', 'images'=>'Images', 'mail'=>'SMTP & log' );
+			if ( ! isset( $tabs[$tab] ) ) $tab = 'general';
+			echo '<nav class="nav-tab-wrapper">';
+			foreach ( $tabs as $key=>$label ) {
+				echo '<a class="nav-tab' . ( $tab === $key ? ' nav-tab-active' : '' ) . '" href="' . esc_url( admin_url( 'options-general.php?page=tinkerkit&tab=' . $key ) ) . '">' . esc_html( $label ) . '</a>';
+			}
+			echo '</nav>';
+			if ( 'mail' === $tab ) Mail::render();
+			elseif ( 'general' !== $tab ) Performance::render( $tab );
+			else {
+			?>
 			<form action="options.php" method="post">
 				<?php settings_fields( 'tvkit_settings' ); ?>
 				<h2><?php esc_html_e( 'WordPress admin bar', 'tinkerkit' ); ?></h2>
@@ -54,7 +67,7 @@ final class Settings {
 				</fieldset>
 				<?php submit_button(); ?>
 			</form>
-			<?php Mail::render(); ?>
+			<?php } ?>
 		</div>
 		<?php
 	}

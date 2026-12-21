@@ -1,0 +1,130 @@
+<?php
+use TinkerValley\Kit\Performance as P;
+define( 'ABSPATH', __DIR__ . '/' );
+define( 'WP_CONTENT_DIR', sys_get_temp_dir() . '/tk-' . uniqid() );
+require __DIR__ . '/../tinkerkit/includes/performance.php';
+function home_url() { return 'https://example.test'; }
+function wp_parse_url( $url, $key ) { return parse_url( $url, $key ); }
+function get_option( $key, $default = null ) { return P::OPTION === $key ? ( $GLOBALS['options'] ?? array( 'exclude'=>"/members/\n/private" ) ) : ( $GLOBALS['written'][$key] ?? $default ); }
+function size_format( $bytes ) { return "$bytes B"; }
+function get_transient() { return false; }
+function set_transient() {}
+function delete_transient() {}
+function wp_next_scheduled() { return false; }
+function wp_schedule_single_event() {}
+function trailingslashit( $url ) { return rtrim( $url, '/' ) . '/'; }
+function test_tk( $value ) { if ( ! $value ) throw new Exception( 'Failed at ' . debug_backtrace()[0]['line'] ); }
+$s = P::config();
+test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] );
+$s['cache'] = $s['images'] = true;
+$rules = P::rules( $s );
+test_tk( strpos( $rules, 'cache/$1index.html' ) !== false );
+test_tk( strpos( $rules, 'images/$1.avif' ) < strpos( $rules, 'images/$1.webp' ) );
+$custom = "# Custom\n# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n";
+$installed = P::merge_rules( $custom, $rules );
+test_tk( $installed === $rules . $custom );
+test_tk( P::merge_rules( $installed, $rules ) === $installed );
+test_tk( P::merge_rules( $installed, '' ) === $custom );
+test_tk( false === P::merge_rules( "# BEGIN TinkerKit Cache\n" . $custom, '' ) );
+test_tk( P::page_file( home_url() . '/products/item-1/' ) === WP_CONTENT_DIR . '/tinkerkit/cache/products/item-1/index.html' );
+foreach ( array( '/members/abc/', '/private/', '/../foo/', '/foo%2Fbar/', '/wp-admin/', '/cart/', '/foo/?x=1', '.invalid/foo/' ) as $bad )
+	test_tk( ! P::page_file( home_url() . $bad ) );
+function wp_safe_remote_get() { return array(); }
+function is_wp_error() { return false; }
+function wp_remote_retrieve_header( $r, $key ) { return $GLOBALS['headers'][$key] ?? ''; }
+function wp_remote_retrieve_body() { return '<html>Guest</html>'; }
+function wp_remote_retrieve_response_code() { return $GLOBALS['code'] ?? 200; }
+function wp_cache_delete() {}
+function wp_mkdir_p( $dir ) { return is_dir( $dir ) || mkdir( $dir, 0755, true ); }
+$headers = array( 'content-type'=>'text/html', 'x-tinkerkit-public'=>'yes' );
+$root = WP_CONTENT_DIR . '/tinkerkit';
+wp_mkdir_p( $root );
+touch( $root . '/cache.enabled' );
+$url = home_url() . '/';
+test_tk( 'cached' === P::warm( $url ) );
+test_tk( file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
+foreach ( array( 'set-cookie'=>'session=1', 'cache-control'=>'private', 'vary'=>'Cookie', 'x-tinkerkit-public'=>'' ) as $key=>$value ) {
+	$old = $headers;
+	$headers[$key] = $value;
+	test_tk( 'skipped' === P::warm( $url ) && ! is_file( P::page_file( $url ) ) );
+	$headers = $old;
+}
+$options = array( 'cache'=>true );
+foreach ( array( '/', '/', '/example/', '/login/' ) as $path ) P::preload( array( 'url'=>home_url() . $path ) );
+test_tk( 3 === P::status( 'cache' )['pending'] );
+P::cache_batch( 1 );
+$snapshot = P::status( 'cache' );
+test_tk( 1 === $snapshot['disk'] && 1 === $snapshot['success'] && 2 === $snapshot['pending'] );
+$code = 503;
+P::cache_batch();
+$snapshot = P::status( 'cache' );
+test_tk( 3 === $snapshot['done'] && ! $snapshot['running'] && 1 === $snapshot['failed'] && 1 === $snapshot['skipped'] );
+test_tk( 'HTTP 503' === $snapshot['log'][1]['reason'] && '/example/' === $snapshot['log'][1]['item'] );
+unlink( $root . '/worker.lock' );
+unlink( $root . '/queue.lock' );
+unlink( $root . '/cache/index.html' );
+unlink( $root . '/cache.enabled' );
+rmdir( $root . '/cache' );
+rmdir( $root );
+rmdir( WP_CONTENT_DIR );
+function is_multisite() { return false; }
+function esc_url( $s ) { return $s; }
+function esc_attr( $s ) { return htmlspecialchars( $s ); }
+function esc_html( $s ) { return htmlspecialchars( $s ); }
+function esc_textarea( $s ) { return $s; }
+function admin_url( $s ) { return $s; }
+function wp_nonce_field() {}
+function submit_button() {}
+function checked() { return ''; }
+function selected() { return ''; }
+function get_post_types() { return array(); }
+function get_pages() { return array(); }
+function wp_image_editor_supports() { return ! empty( $GLOBALS['codec'] ); }
+function wp_get_upload_dir() { return array( 'basedir'=>WP_CONTENT_DIR . '/uploads' ); }
+function get_attached_file( $id ) { return WP_CONTENT_DIR . '/uploads/2026/photo.jpg'; }
+function wp_get_attachment_metadata( $id ) { return array( 'sizes'=>array( array( 'file'=>'photo-100.jpg' ) ) ); }
+function wp_generate_uuid4() { return uniqid(); }
+function wp_get_image_mime( $file ) { return 'image/' . pathinfo( $file, PATHINFO_EXTENSION ); }
+function wp_get_image_editor() {
+	return new class {
+		function set_quality( $quality ) {}
+		function save( $path, $mime ) {
+			file_put_contents( $path, $mime );
+			return array( 'path'=>$path );
+		}
+	};
+}
+function current_time() { return 'now'; }
+function update_option( $key, $value ) { $GLOBALS['written'][$key] = $value; }
+function wp_timezone_string() { return 'UTC'; }
+foreach ( array( 'cron'=>'*/5 * * * *', 'cache'=>'tk-template', 'images'=>'WordPress editor' ) as $tab=>$needle ) {
+	ob_start();
+	P::render( $tab );
+	$html = ob_get_clean();
+	test_tk( false !== strpos( $html, $needle ) );
+}
+$wpdb = new class {
+	public $posts = 'posts';
+	function prepare( $q, ...$args ) { return $q; }
+	function get_col() { return array( 1 ); }
+	function get_var( $q ) { return strpos( $q, 'ID >' ) === false ? 1 : 0; }
+};
+$codec = true;
+$options = array( 'images'=>true );
+wp_mkdir_p( $root );
+wp_mkdir_p( WP_CONTENT_DIR . '/uploads/2026' );
+foreach ( P::image_paths( 1 ) as $file=>$dest ) file_put_contents( $file, 'source' );
+P::images( false );
+test_tk( 4 === $written['tvkit_image_state']['converted'] );
+test_tk( 1 === P::status( 'images' )['done'] && 4 === P::status( 'images' )['success'] );
+P::images( false );
+test_tk( 4 === $written['tvkit_image_state']['skipped'] );
+test_tk( 'Already up to date' === P::status( 'images' )['log'][0]['reason'] );
+P::remove_images( 1 );
+foreach ( P::image_paths( 1 ) as $file=>$dest ) {
+	test_tk( ! file_exists( $dest . '.avif' ) && ! file_exists( $dest . '.webp' ) && 'source' === file_get_contents( $file ) );
+	unlink( $file );
+}
+unlink( $root . '/images.lock' );
+foreach ( array( '/uploads/2026','/uploads','/tinkerkit/images/2026','/tinkerkit/images','/tinkerkit','' ) as $dir ) rmdir( WP_CONTENT_DIR . $dir );
+echo "Performance checks passed.\n";
