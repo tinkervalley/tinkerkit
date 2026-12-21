@@ -821,9 +821,10 @@ void main(){
     }
     resize();
   }
-  function stickyBackground(el,clean){
+  function stickyBackground(el,clean,rule){
     // Clip only the decorative layer: Bricks owns the section's pseudo-elements.
     const node=layer(el,'fixed');
+    node.dataset.tkeHeight=rule.viewportHeight==='svh'?'svh':'lvh';
     let frame;
     function refresh(){
       frame=null;
@@ -875,7 +876,8 @@ void main(){
         const clean=[];
         el.dataset.tkeHost=getComputedStyle(el).position;
         active.set(el,{rows:group,stop(){clean.reverse().forEach(fn=>fn());delete el.dataset.tkeHost;}});
-        if(group.some(r=>r.kind==='sticky'))stickyBackground(el,clean);
+        const sticky=group.find(r=>r.kind==='sticky');
+        if(sticky)stickyBackground(el,clean,sticky);
         for(const row of group){
           if(row.kind==='sticky')continue;
           try{

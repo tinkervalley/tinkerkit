@@ -24,7 +24,9 @@ function clean_effects( $rows ) {
 		if ( 'sticky' === $kind ) {
 			$screen = $row['screen'] ?? 'mobileDown';
 			if ( ! in_array( $screen, array( 'mobileDown', 'tabletDown', 'mobilePortrait' ), true ) ) return false;
-			$out[] = array_intersect_key( $item, array_flip( array( 'kind', 'effect', 'published', 'name', 'selector' ) ) ) + array( 'screen'=>$screen );
+			$height = $row['viewportHeight'] ?? 'lvh';
+			if ( ! in_array( $height, array( 'lvh', 'svh' ), true ) ) return false;
+			$out[] = array_intersect_key( $item, array_flip( array( 'kind', 'effect', 'published', 'name', 'selector' ) ) ) + array( 'screen'=>$screen, 'viewportHeight'=>$height );
 			continue;
 		}
 		if ( isset($row['palette']) ) {

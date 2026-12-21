@@ -164,7 +164,11 @@ My background idea: `;
     if(sticky)return intro+'<label>Apply on<select data-fx="screen">'+
       Object.entries({mobilePortrait:'Portrait only (≤477px)',mobileDown:'Mobile (≤767px)',tabletDown:'Tablet and mobile (≤991px)'}).map(([key,label])=>
         '<option value="'+key+'" '+(row.screen===key?'selected':'')+'>'+label+'</option>').join('')+
-      '</select></label><p>Target the section itself, e.g. #hero or .fixed-photo. Keep the image, size, position and overlay in Bricks. Use Cover for a full-screen crop.</p>'+
+      '</select></label><label>Background height<select data-fx="viewportHeight">'+
+      '<option value="lvh">Large viewport (100lvh)</option>'+
+      '<option value="svh" '+(row.viewportHeight==='svh'?'selected':'')+'>Small viewport (100svh)</option></select></label>'+
+      '<p>Large keeps the image covering the screen when browser bars collapse. Small fits the screen with the bars visible and may leave a gap when they hide.</p>'+
+      '<p>Target the section itself, e.g. #hero or .fixed-photo. Keep the image, size, position and overlay in Bricks. Use Cover for a full-screen crop.</p>'+
       '<p>Preview at a matching width. Avoid transforms or filters on the section and its parents: they can make the image scroll with the section.</p><hr>'+
       button('fx-copy','Duplicate')+button('fx-remove','Delete','danger');
     const gradient=['mesh','bloom','waves','grainWaves','aurora'].includes(type);
