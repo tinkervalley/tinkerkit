@@ -7,7 +7,7 @@
   const SplitText=window.SplitText;
   if(SplitText)gsap.registerPlugin(SplitText);
   const ruleFor=map=>{
-    const i=innerWidth>=992?0:innerWidth>=768?1:innerWidth>=478?2:3;
+    const i=matchMedia('(min-width:992px)').matches?0:matchMedia('(min-width:768px)').matches?1:matchMedia('(min-width:478px)').matches?2:3;
     return keys.slice(0,i+1).reverse().map(k=>map.rules[k]).find(Boolean);
   };
   function source(el) {

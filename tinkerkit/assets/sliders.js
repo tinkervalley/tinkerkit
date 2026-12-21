@@ -1,7 +1,9 @@
 (() => {
   'use strict';
-  const breakpoint = () => innerWidth >= 992 ? 'desktop' : innerWidth >= 768 ? 'tablet' : innerWidth >= 478 ? 'landscape' : 'portrait';
   const order = ['desktop','tablet','landscape','portrait'];
+  // Mobile Chromium can include overflowing content in innerWidth.
+  const breakpoints = [992,768,478].map(min=>matchMedia('(min-width: '+min+'px)'));
+  const breakpoint = () => order[breakpoints.findIndex(query=>query.matches)] || 'portrait';
   const pixels = value => parseFloat(value) || 0;
   const active = new Map();
   // Only style properties belong in the From field, never tween controls or callbacks.
@@ -288,26 +290,31 @@
           card.querySelectorAll('.bricks-lazy-hidden').forEach(node=>node.classList.remove('bricks-lazy-hidden'));
           for(const image of [card,...card.querySelectorAll('source,img')]){
             if(!image.matches('source,img'))continue;
-            if(image.matches('img'))image.loading='eager';
+            if(card.hasAttribute('data-tk-copy') && image.matches('img'))image.loading='eager';
             for(const key of ['sizes','srcset','src']){
               if(image.dataset[key]&&image.getAttribute(key)!==image.dataset[key])image.setAttribute(key,image.dataset[key]);
             }
           }
         }
-        // Warm both seams immediately. Prepare other cards one viewport ahead
-        // without forcing every offscreen image on long rails to download.
+        // A rail-relative observer can't tell if the entire slider is below
+        // the fold. Leave Bricks lazy markers intact until the rail is near.
         const ahead=new IntersectionObserver(entries=>{
           for(const entry of entries)if(entry.isIntersecting){
             prepare(entry.target);
             ahead.unobserve(entry.target);
           }
         },{root:el,rootMargin:'0px '+el.clientWidth+'px'});
-        saved.push(()=>ahead.disconnect());
-        const buffer=Math.ceil(rule.auto?1:rule.count)+1;
-        for(const group of [before,cards,after])group.forEach((card,i)=>{
-          if(i<buffer||i>=cards.length-buffer)prepare(card);
-          else ahead.observe(card);
-        });
+        const nearby=new IntersectionObserver(entries=>{
+          if(!entries.some(entry=>entry.isIntersecting))return;
+          nearby.disconnect();
+          const buffer=Math.ceil(rule.auto?1:rule.count)+1;
+          for(const group of [before,cards,after])group.forEach((card,i)=>{
+            if(i<buffer||i>=cards.length-buffer)prepare(card);
+            else ahead.observe(card);
+          });
+        },{rootMargin:'600px 0px'});
+        nearby.observe(el);
+        saved.push(()=>{nearby.disconnect();ahead.disconnect();});
         el.prepend(...before);el.append(...after);
         const rail=el.getBoundingClientRect();
         stops=[...before,...cards,...after].map(card=>{
@@ -563,10 +570,11 @@
     reset(){configs=[];clear();},
     refresh:schedule
   };
-  let width=innerWidth;
+  for(const query of breakpoints)query.addEventListener('change',schedule);
+  let width=document.documentElement.clientWidth;
   window.addEventListener('resize',()=>{
-    if(innerWidth===width)return;
-    width=innerWidth;
+    if(document.documentElement.clientWidth===width)return;
+    width=document.documentElement.clientWidth;
     if(configs.length)schedule();
   });
   const boot=()=>window.TVKitSliders.apply(window.TVKitSliderConfig || []);

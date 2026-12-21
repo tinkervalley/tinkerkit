@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.22.1
+ * Version: 0.22.2
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.22.1';
+const VERSION = '0.22.2';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -275,6 +275,10 @@ add_action( 'wp_head', function () {
 	foreach ( live_configs() as $config ) {
 		if ( 'open' === ( $config['menuRole'] ?? '' ) ) {
 			$desktop = 'desktop' === ( $config['menuSet'] ?? '' );
+			// A desktop panel row can expand Chrome's mobile scrollable viewport.
+			if ( $desktop ) {
+				echo '<style>@media (max-width:991px){:where(#menu-panels):has(> [data-menu-panel]){overflow-x:clip}}</style>';
+			}
 			$media = $desktop ? '(min-width:992px)' : 'not all and (min-width:992px)';
 			$panel = $desktop ? '[data-menu-panel]:not([data-menu-root="1"])' : '[data-menu-panel]';
 			echo '<style>@media ' . $media . '{' . $panel . ':not([data-tk-shown]),[data-menu-backdrop]:not([data-tk-shown]){display:none!important}}</style>';

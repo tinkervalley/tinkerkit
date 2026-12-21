@@ -116,6 +116,23 @@ const base='tinkerkit/assets/';
       await page.waitForFunction(i=>Math.abs(document.querySelector('main').scrollLeft-(4+i)*296)<1,index,{timeout:2500});
     };
     await track.evaluate(el=>[...el.children].forEach((card,i)=>card.dataset.card=i));
+    // Simulate mobile Chromium with a horizontally overflowing menu.
+    await page.evaluate(s=>{
+      window.realWidth=Object.getOwnPropertyDescriptor(window,'innerWidth');
+      Object.defineProperty(window,'innerWidth',{value:1112,configurable:true});
+      document.body.style.paddingTop='3000px';
+      s.rules.portrait.loop=true;
+      TVKitSliders.apply([s]);
+    },settings);
+    await page.waitForTimeout(150);
+    assert.equal(await track.locator('[data-tk-copy]').count(),8);
+    assert.equal(await track.locator('.bricks-lazy-hidden img[loading="lazy"]:not([src])').count(),3);
+    await page.evaluate(()=>{
+      Object.defineProperty(window,'innerWidth',window.realWidth);
+      document.body.style.paddingTop='';
+    });
+    await page.waitForSelector('[data-tk-copy] img[src]',{state:'attached'});
+    assert.equal(await page.locator('#brxe-card img').getAttribute('loading'),'lazy');
     for(const snap of [true,false]){
       await page.evaluate(({s,snap})=>{
         Object.assign(s.rules.portrait,{loop:true,snap});
@@ -126,6 +143,7 @@ const base='tinkerkit/assets/';
       assert.equal(await page.locator('#brxe-text').count(),1);
       const firstCopies=track.locator('[data-tk-copy][data-card="0"]');
       assert.equal(await firstCopies.count(),2);
+      await page.waitForSelector('[data-tk-copy] img[loading="eager"][src]',{state:'attached'});
       for(const copy of await firstCopies.all()){
         assert.equal(await copy.evaluate(async node=>{
           const img=node.querySelector('img');
