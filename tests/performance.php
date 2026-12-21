@@ -19,12 +19,14 @@ test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] && $s['cookies'] && 
 $s['cache'] = $s['images'] = true;
 $rules = P::rules( $s );
 test_tk( strpos( $rules, 'index.html.gz' ) !== false && strpos( $rules, 'TK_CACHE' ) !== false );
+test_tk( false !== strpos( $rules, "RewriteCond %{HTTPS} ^on$\nRewriteCond %{QUERY_STRING} ^$\nRewriteCond %{HTTP:Authorization}" ) );
 test_tk( false === strpos( $rules, 'HTTP:Cookie' ) );
 $strict = $s;
 $strict['cookies'] = false;
 $strict['params'] = "utm_source\nfbclid";
 $rules = P::rules( $strict );
-test_tk( false !== strpos( $rules, 'HTTP:Cookie' ) );
+test_tk( false !== strpos( $rules, "RewriteCond %{HTTPS} ^on$\nRewriteCond %{QUERY_STRING}" ) );
+test_tk( false !== strpos( $rules, "RewriteCond %{HTTP:Cookie} ^$\nRewriteCond %{HTTP:Authorization}" ) );
 test_tk( preg_match( '/RewriteCond %{QUERY_STRING} (\S+)/', $rules, $m ) === 1 );
 $pattern = '#' . $m[1] . '#D';
 foreach ( array( '', 'utm_source=a', 'fbclid=1', 'utm_source=a&fbclid=b', 'fbclid=&utm_source=x' ) as $q )
@@ -67,21 +69,21 @@ $url = home_url() . '/';
 test_tk( 'cached' === P::warm( $url ) );
 test_tk( file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
 test_tk( gzdecode( file_get_contents( P::page_file( $url ) . '.gz' ) ) === wp_remote_retrieve_body() );
-foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie' ) as $key=>$value ) {
+foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie', 'cache-control'=>'no-store, no-cache, must-revalidate' ) as $key=>$value ) {
 	$old = $headers;
 	$headers[$key] = $value;
 	test_tk( 'cached' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
 	$headers = $old;
 }
 $options = array( 'cookies'=>false );
-foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie' ) as $key=>$value ) {
+foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie', 'cache-control'=>'no-store' ) as $key=>$value ) {
 	$old = $headers;
 	$headers[$key] = $value;
 	test_tk( 'skipped' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
 	$headers = $old;
 }
 unset( $options );
-foreach ( array( 'cache-control'=>'private', 'vary'=>'User-Agent', 'x-tinkerkit-public'=>'' ) as $key=>$value ) {
+foreach ( array( 'vary'=>'User-Agent', 'x-tinkerkit-public'=>'' ) as $key=>$value ) {
 	$old = $headers;
 	$headers[$key] = $value;
 	test_tk( 'skipped' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );

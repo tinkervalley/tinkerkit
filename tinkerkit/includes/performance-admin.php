@@ -72,7 +72,7 @@ if ( 'cron' === $tab ) :
 	<p><code>wp-content/tinkerkit/cache/</code> · Saving or unpublishing a public post removes that URL's file only. The next visit is rendered by PHP and stored, so the visit after that is served from disk. Home and archives stay cached until a rule includes them. Saving a menu, switching the theme, or saving the GSAP library clears every cached page.</p>
 	<p>Preload runs from the rules below, Refresh all, Run Now and the toolbar. A failed preload leaves the current file in place. Daily and weekly times use <?php echo esc_html( wp_timezone_string() ); ?> and need the host WP-Cron task. Each page is stored as HTML and gzip; browsers that accept gzip receive the compressed file.</p>
 	<p>For public, identical HTML only. Exclude member areas, nonce-based forms, location-dependent content and custom checkout routes. Avoid other full-page caches. Authorization bypasses the cache. Logged-in HTML is not stored.</p>
-	<?php $check( 'cookies', 'Cache pages that set a cookie, and serve that file when the request has cookies' ); ?>
+	<?php $check( 'cookies', 'Cache pages that set a cookie or send Cache-Control no-store, and serve that file when the request has cookies' ); ?>
 	<label>Excluded path prefixes (one per line, e.g. /members/)<br><textarea name="exclude" rows="3" class="regular-text"><?php echo esc_textarea( $s['exclude'] ); ?></textarea></label>
 	<label>Ignored query parameters (one per line, e.g. utm_source)<br><textarea name="params" rows="3" class="regular-text"><?php echo esc_textarea( $s['params'] ?? '' ); ?></textarea></label>
 	<p>Any other query parameter bypasses the cache. Listed parameters use the same file as the page without a query string.</p>

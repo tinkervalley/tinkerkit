@@ -112,7 +112,7 @@ trait Performance_Cache {
 		if ( 200 !== (int) $code ) return 'HTTP ' . (int) $code . ( $code >= 300 && $code < 400 ? ' redirect' : '' );
 		$s = self::config();
 		if ( empty( $s['cookies'] ) && '' !== $get( 'set-cookie' ) ) return 'Response sets a cookie';
-		if ( preg_match( '/private|no-store|no-cache/i', $get( 'cache-control' ), $m ) ) return 'Cache-Control: ' . $m[0];
+		if ( empty( $s['cookies'] ) && preg_match( '/private|no-store|no-cache/i', $get( 'cache-control' ), $m ) ) return 'Cache-Control: ' . $m[0];
 		$vary = empty( $s['cookies'] ) ? 'cookie|authorization|user-agent|\*' : 'authorization|user-agent|\*';
 		if ( preg_match( '/' . $vary . '/i', $get( 'vary' ), $m ) ) return 'Vary: ' . $m[0];
 		if ( 'yes' !== strtolower( $get( 'x-tinkerkit-public' ) ) ) return 'Missing X-TinkerKit-Public header';

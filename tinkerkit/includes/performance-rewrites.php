@@ -9,6 +9,8 @@ trait Performance_Rewrites {
 		$root = 'wp-content/tinkerkit';
 		$out = '';
 		if ( $s['cache'] ) {
+			$query = self::query_rule( $s['params'] ?? '' );
+			$cookie = empty( $s['cookies'] ) ? "\nRewriteCond %{HTTP:Cookie} ^$" : '';
 			$out .= <<<RULES
 # BEGIN TinkerKit Cache
 <IfModule mod_headers.c>
@@ -26,10 +28,7 @@ RewriteRule ^wp-content/tinkerkit/cache(?:/|$) - [F,NC]
 RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
 RewriteCond %{HTTP_HOST} ^{$host}$ [NC]
 RewriteCond %{HTTPS} ^{$scheme}$
-RULES;
-			$out .= self::query_rule( $s['params'] ?? '' ) . "\n";
-			if ( empty( $s['cookies'] ) ) $out .= "RewriteCond %{HTTP:Cookie} ^$\n";
-			$out .= <<<RULES
+{$query}{$cookie}
 RewriteCond %{HTTP:Authorization} ^$
 RewriteCond %{HTTP:X-TinkerKit-Warm} ^$
 RewriteCond %{DOCUMENT_ROOT}/{$root}/cache.enabled -f
