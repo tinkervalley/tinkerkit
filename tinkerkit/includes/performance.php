@@ -15,6 +15,7 @@ final class Performance {
 
 	public static function config() {
 		return get_option( self::OPTION, array() ) + array(
+			'gzip'=>false, 'browser_cache'=>false, 'expires'=>array(), 'bundle_js'=>false, 'bundle_css'=>false,
 			'cron'=>false, 'cache'=>false, 'hover'=>false, 'refresh'=>0, 'rules'=>array(), 'exclude'=>'', 'origin'=>'', 'analytics'=>false, 'params'=>'',
 			'images'=>false, 'avif'=>true, 'webp'=>true, 'embed'=>false, 'upload'=>false, 'frequency'=>'manual', 'day'=>1, 'time'=>'02:00', 'batch'=>10,
 		);
@@ -136,9 +137,9 @@ final class Performance {
 			if ( is_file( $flag ) ) @unlink( $flag );
 		}
 		$s = self::config();
-		if ( $s['cache'] || $s['images'] ) {
+		if ( $s['cache'] || $s['images'] || $s['gzip'] || $s['browser_cache'] ) {
 			$cache_was_enabled = $s['cache'];
-			$s['cache'] = $s['images'] = false;
+			$s['cache'] = $s['images'] = $s['gzip'] = $s['browser_cache'] = false;
 			update_option( self::OPTION, $s, false );
 			try {
 				if ( $cache_was_enabled ) self::purge();
@@ -155,6 +156,8 @@ final class Performance {
 			return;
 		}
 		if ( 'cache' === $tab ) {
+			foreach ( array( 'gzip','browser_cache','bundle_js','bundle_css' ) as $key ) $s[$key] = ! empty( $p[$key] );
+			$s['expires'] = self::lifetimes( $p['expires'] ?? array() );
 			$s['hover'] = ! empty( $p['hover'] );
 			$s['exclude'] = sanitize_textarea_field( $p['exclude'] ?? '' );
 			unset( $s['cookies'] );
@@ -204,7 +207,8 @@ final class Performance {
 			if ( is_file( $flag ) && ! unlink( $flag ) ) throw new \RuntimeException( 'Cannot disable cache. Check permissions.' );
 			self::purge();
 		}
-		if ( $s[$tab] || $was_enabled ) self::install_rules( $s );
+		$old = self::config();
+		if ( $s[$tab] || $was_enabled || ( 'cache' === $tab && ( $s['gzip'] || $s['browser_cache'] || $old['gzip'] || $old['browser_cache'] ) ) ) self::install_rules( $s );
 		if ( is_file( $flag ) && ! unlink( $flag ) ) throw new \RuntimeException( 'Cannot disable disk serving. Check permissions.' );
 		if ( 'cache' === $tab && $s['cache'] ) {
 			update_option( 'tvkit_epoch', wp_generate_uuid4(), false );

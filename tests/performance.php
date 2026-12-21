@@ -19,6 +19,17 @@ function get_post_mime_type() { return 'image/jpeg'; }
 function trailingslashit( $url ) { return rtrim( $url, '/' ) . '/'; }
 function test_tk( $value ) { if ( ! $value ) throw new Exception( 'Failed at ' . debug_backtrace()[0]['line'] ); }
 $s = P::config();
+test_tk( ! $s['bundle_js'] && ! $s['bundle_css'] && '' === P::rules( $s ) );
+$assets = array( 'gzip'=>true, 'browser_cache'=>true ) + $s;
+$headers = P::rules( $assets );
+test_tk( false !== strpos( $headers, 'AddOutputFilterByType DEFLATE' ) );
+test_tk( false !== strpos( $headers, 'ExpiresByType text/css A2592000' ) );
+test_tk( false !== strpos( $headers, 'ExpiresByType image/avif A31536000' ) );
+test_tk( false === strpos( $headers, 'ExpiresByType text/html' ) );
+$assets['expires'] = array( 'CSS'=>array( 'value'=>2,'unit'=>'hours' ), 'Video'=>array( 'value'=>0 ) );
+test_tk( false !== strpos( P::rules( $assets ), 'text/css A7200' ) && false === strpos( P::rules( $assets ), 'video/mp4' ) );
+$assets['expires']['CSS']['unit'] = 'bogus';
+try { P::rules( $assets ); test_tk( false ); } catch ( RuntimeException $expected ) {}
 test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] && ! $s['analytics'] && '' === $s['params'] );
 $s['cache'] = $s['images'] = true;
 $rules = P::rules( $s );
@@ -44,6 +55,9 @@ foreach ( array( 'gclid=1', 'utm_source=a&gclid=1', 'utm_sourcex=1', 'xutm_sourc
 test_tk( strpos( $rules, 'uploads/$1.avif' ) < strpos( $rules, 'uploads/$1.webp' ) );
 $custom = "# Custom\n# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n";
 $installed = P::merge_rules( $custom, $rules );
+test_tk( P::merge_rules( $headers . $installed, $rules ) === $installed );
+test_tk( P::merge_rules( $headers . $installed, '' ) === $custom );
+test_tk( P::merge_rules( $headers . $installed, $headers . $rules ) === $headers . $installed );
 test_tk( $installed === $rules . $custom );
 test_tk( P::merge_rules( $installed, $rules ) === $installed );
 test_tk( P::merge_rules( $installed, '' ) === $custom );

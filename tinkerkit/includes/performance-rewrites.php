@@ -3,11 +3,68 @@ namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
 
 trait Performance_Rewrites {
+	private static function asset_types() {
+		return array(
+			'CSS'=>array( 30, 'text/css' ),
+			'JavaScript'=>array( 30, 'application/javascript text/javascript application/x-javascript' ),
+			'Images'=>array( 365, 'image/jpeg image/png image/gif image/webp image/avif image/x-icon image/vnd.microsoft.icon' ),
+			'Fonts'=>array( 365, 'font/woff font/woff2 font/otf font/ttf application/font-woff application/vnd.ms-fontobject' ),
+			'SVG'=>array( 365, 'image/svg+xml' ),
+			'Video'=>array( 30, 'video/mp4 video/webm video/ogg' ),
+		);
+	}
+
+	private static function lifetimes( $values ) {
+		$out = array();
+		foreach ( self::asset_types() as $key => $type ) {
+			$unit = $values[$key]['unit'] ?? 'days';
+			$value = $values[$key]['value'] ?? $type[0];
+			if ( ! in_array( $unit, array( 'minutes','hours','days','months','years' ), true ) || ! is_scalar( $value ) ||
+				! preg_match( '/^[0-9]{1,6}$/D', (string) $value ) ) {
+				throw new \RuntimeException( 'Check browser caching durations.' );
+			}
+			$out[$key] = array( 'unit'=>$unit, 'value'=>(int) $value );
+		}
+		return $out;
+	}
+
+	private static function asset_rules( $s ) {
+		$out = '';
+		if ( ! empty( $s['gzip'] ) ) {
+			$out .= <<<'RULES'
+# BEGIN TinkerKit Compression
+<IfModule mod_filter.c>
+<IfModule mod_deflate.c>
+<FilesMatch "(?i)\.(?:html?|css|m?js|json|xml|txt|svg)$">
+AddOutputFilterByType DEFLATE text/html text/css text/plain text/javascript application/javascript application/x-javascript application/json application/xml text/xml image/svg+xml
+</FilesMatch>
+</IfModule>
+</IfModule>
+# END TinkerKit Compression
+
+RULES;
+		}
+		if ( ! empty( $s['browser_cache'] ) ) {
+			$out .= "# BEGIN TinkerKit Expires\n<IfModule mod_expires.c>\n";
+			$out .= '<FilesMatch "(?i)\.(?:css|m?js|jpe?g|png|gif|webp|avif|ico|woff2?|otf|ttf|eot|svg|mp4|webm|ogv)$">' . "\nExpiresActive On\n";
+			$seconds = array( 'minutes'=>60, 'hours'=>3600, 'days'=>86400, 'months'=>2592000, 'years'=>31536000 );
+			foreach ( self::lifetimes( $s['expires'] ?? array() ) as $key=>$row ) {
+				if ( ! $row['value'] ) continue;
+				$age = min( 31536000, $row['value'] * $seconds[$row['unit']] );
+				foreach ( explode( ' ', self::asset_types()[$key][1] ) as $mime ) {
+					$out .= "ExpiresByType $mime A$age\n";
+				}
+			}
+			$out .= "</FilesMatch>\n</IfModule>\n# END TinkerKit Expires\n";
+		}
+		return $out;
+	}
+
 	public static function rules( $s ) {
 		$host = preg_quote( wp_parse_url( home_url(), PHP_URL_HOST ), '#' );
 		$scheme = 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ) ? 'on' : 'off';
 		$root = 'wp-content/tinkerkit';
-		$out = '';
+		$out = self::asset_rules( $s );
 		if ( $s['cache'] ) {
 			$query = self::query_rule( $s['params'] ?? '' );
 			$cookie = "\nRewriteCond %{HTTP:Cookie} ^$";
@@ -95,7 +152,7 @@ RULES;
 	}
 
 	public static function merge_rules( $original, $rules ) {
-		foreach ( array( 'Cache', 'Images' ) as $name ) {
+		foreach ( array( 'Cache', 'Images', 'Compression', 'Expires' ) as $name ) {
 			$begin = "# BEGIN TinkerKit $name";
 			$end = "# END TinkerKit $name";
 			if ( false === strpos( $original, $begin ) && false === strpos( $original, $end ) ) continue;

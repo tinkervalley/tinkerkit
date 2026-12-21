@@ -9,6 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Build frontend bundles
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts esbuild@0.25.12
+          node scripts/build-assets.cjs
+          node --check tinkerkit/assets/dist/tinkerkit.min.js
+          node --check tinkerkit/assets/dist/tinkerkit-gsap.min.js
       - name: Verify plugin and version
         run: |
           set -euo pipefail
@@ -23,6 +29,7 @@ jobs:
           php tests/forms.php
           php tests/mail.php
           php tests/performance.php
+          php tests/bundles.php
       - name: Publish WordPress package
         env:
           GH_TOKEN: ${{ github.token }}

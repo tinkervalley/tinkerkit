@@ -82,6 +82,24 @@ if ( 'cron' === $tab ) :
 	Preload requests <?php echo esc_html( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ); ?> and connects to this address instead of Cloudflare. Certificate checks are skipped for that connection. Leave blank to use the detected server address<?php echo $detected ? ', currently ' . esc_html( $detected ) : ''; ?>.</p>
 	<p><label>Refresh all every <input type="number" class="small-text" name="refresh" min="0" value="<?php echo (int) $s['refresh']; ?>"> minutes</label> · 0 = off. Minimum 5 minutes. This preloads the whole site. A rejected response keeps the existing file.</p>
 	<?php $check( 'hover', 'Prefetch public internal links on hover, even without disk caching' ); ?>
+	<h2>Asset optimization</h2>
+	<?php
+	$check( 'bundle_js', 'Combine TinkerKit frontend JavaScript and GSAP into separate bundles' );
+	$check( 'bundle_css', 'Combine TinkerKit frontend stylesheets' );
+	?>
+	<p>Uses prebuilt files outside the builder. A bundle may include unused modules. Original files are used if bundles are missing or incompatible.</p>
+	<?php $check( 'gzip', 'Enable Apache gzip for static text files (including HTML, CSS, JavaScript and SVG)' ); ?>
+	<p>Requires mod_filter and mod_deflate. Cached HTML already has its own gzip support. This does not force a CDN to replace Brotli or Zstandard.</p>
+	<?php $check( 'browser_cache', 'Set Expires and Cache-Control max-age for static assets' ); ?>
+	<p>Requires mod_expires. Leave a category at 0 to skip it. Durations are capped at one year. HTML is excluded. Clearing the page cache does not clear visitors’ browsers. Change the asset URL when replacing long-lived files.</p>
+	<details><summary>Browser cache durations</summary>
+	<table class="widefat striped"><thead><tr><th>Asset</th><th>Duration</th><th>Unit</th></tr></thead><tbody>
+	<?php foreach ( self::lifetimes( $s['expires'] ) as $name=>$row ) : ?>
+	<tr><th scope="row"><?php echo esc_html( $name ); ?></th>
+	<td><input type="number" min="0" max="999999" required class="small-text" aria-label="<?php echo esc_attr( "$name duration" ); ?>" name="expires[<?php echo esc_attr( $name ); ?>][value]" value="<?php echo (int) $row['value']; ?>"></td>
+	<td><?php $select( "expires[$name][unit]", array( 'minutes'=>'Minutes','hours'=>'Hours','days'=>'Days','months'=>'Months','years'=>'Years' ), $row['unit'], "$name unit" ); ?></td></tr>
+	<?php endforeach; ?>
+	</tbody></table></details>
 	<h3>Additional preload rules</h3>
 	<p>Each row adds one action. Combine rows for multiple actions. The changed post is unavailable after deletion or on a timer.</p>
 	<?php
