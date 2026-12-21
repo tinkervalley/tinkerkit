@@ -134,7 +134,7 @@ if ( 'cron' === $tab ) :
 	<?php else : ?>
 	<h2>Image conversion</h2>
 	<?php $check( 'images', 'Enable conversion and serve optimized images' ); ?>
-	<p>Scans Media Library JPEG and PNG files including generated sizes. Originals are kept. Apache looks in <code>wp-content/tinkerkit/images/</code> for AVIF, then WebP, then falls back to the original.</p>
+	<p>Scans Media Library JPEG and PNG files including generated sizes. Originals are kept. AVIF and WebP files are saved beside them, for example <code>photo.jpg.avif</code>. Apache can rewrite the original URL to that file. Hosts that already serve the double extension do not need the rewrite.</p>
 	<?php $check( 'embed', 'Write converted image URLs into cached HTML' ); ?>
 	<p>The Apache rules stay in place. Cached pages also name the AVIF or WebP file for CSS backgrounds, image tags and preloads when that file exists. Browsers that do not understand <code>image-set()</code> keep the original URL. Turning this on or off clears the page cache.</p>
 	<?php $check( 'upload', 'Convert JPEG and PNG files when they are uploaded' ); ?>

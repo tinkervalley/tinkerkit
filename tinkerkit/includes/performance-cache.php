@@ -106,7 +106,7 @@ trait Performance_Cache {
 	}
 
 	private static function converted_url( $original, $rel, $ext ) {
-		$path = '/wp-content/tinkerkit/images/' . $rel . '.' . $ext;
+		$path = '/wp-content/uploads/' . $rel . '.' . $ext;
 		$host = wp_parse_url( $original, PHP_URL_HOST );
 		if ( ! $host ) return $path;
 		$scheme = wp_parse_url( $original, PHP_URL_SCHEME );
@@ -120,7 +120,7 @@ trait Performance_Cache {
 		$s = self::config();
 		$found = array();
 		foreach ( array( 'avif'=>'image/avif', 'webp'=>'image/webp' ) as $ext=>$mime ) {
-			if ( empty( $s[$ext] ) || ! is_file( self::dir() . '/images/' . $rel . '.' . $ext ) ) continue;
+			if ( empty( $s[$ext] ) || ! is_file( wp_get_upload_dir()['basedir'] . '/' . $rel . '.' . $ext ) ) continue;
 			$found[] = array( self::converted_url( $url, $rel, $ext ), $mime );
 		}
 		if ( ! $found ) return array();

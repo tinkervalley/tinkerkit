@@ -73,10 +73,10 @@ trait Performance_Toolbar {
 		if ( ! current_user_can( 'manage_options' ) || is_multisite() || wp_doing_ajax() ) return;
 		$s = self::config();
 		if ( ! $s['cache'] && ! $s['images'] ) return;
-		if ( '2' === get_option( 'tvkit_header_rules' ) ) return;
+		if ( '3' === get_option( 'tvkit_header_rules' ) ) return;
 		try {
 			self::install_rules( $s );
-			update_option( 'tvkit_header_rules', '2', false );
+			update_option( 'tvkit_header_rules', '3', false );
 		} catch ( \RuntimeException $e ) {
 			add_action( 'admin_notices', static function () use ( $e ) {
 				echo '<div class="notice notice-warning"><p>TinkerKit response headers: ' . esc_html( $e->getMessage() ) . '</p></div>';

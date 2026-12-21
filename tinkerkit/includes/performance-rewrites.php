@@ -49,8 +49,8 @@ RULES;
 			$out .= "<IfModule mod_headers.c>\n<FilesMatch \"(?i)\\.(jpe?g|png|avif|webp)$\">\nHeader merge Vary Accept\n</FilesMatch>\n</IfModule>\n";
 			$out .= <<<RULES
 <IfModule mod_headers.c>
-Header set X-TinkerKit-Image "AVIF" "expr=%{REQUEST_FILENAME} =~ m#/$root/images/.+\.avif$#"
-Header set X-TinkerKit-Image "WebP" "expr=%{REQUEST_FILENAME} =~ m#/$root/images/.+\.webp$#"
+Header set X-TinkerKit-Image "AVIF" "expr=%{REQUEST_FILENAME} =~ m#/wp-content/uploads/.+\.(?:jpe?g|png)\.avif$#"
+Header set X-TinkerKit-Image "WebP" "expr=%{REQUEST_FILENAME} =~ m#/wp-content/uploads/.+\.(?:jpe?g|png)\.webp$#"
 </IfModule>
 
 RULES;
@@ -61,8 +61,8 @@ RULES;
 RewriteCond %{HTTP_ACCEPT} image/{$type} [NC]
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteCond %{DOCUMENT_ROOT}/{$root}/images.enabled -f
-RewriteCond %{DOCUMENT_ROOT}/{$root}/images/$1.{$type} -f
-RewriteRule ^wp-content/uploads/((?:[\w-]+/)*[\w.-]+\.(?:jpe?g|png))$ {$root}/images/$1.{$type} [END,NC]
+RewriteCond %{DOCUMENT_ROOT}/wp-content/uploads/$1.{$type} -f
+RewriteRule ^wp-content/uploads/((?:[\w-]+/)*[\w.-]+\.(?:jpe?g|png))$ wp-content/uploads/$1.{$type} [END,NC]
 
 RULES;
 			}

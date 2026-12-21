@@ -14,7 +14,7 @@ trait Performance_Images {
 		$out = array();
 		foreach ( $files as $file ) {
 			$rel = substr( $file, strlen( $base ) );
-			if ( preg_match( '~^(?:[\w-]+/)*[\w.-]+\.(?:jpe?g|png)$~iD', $rel ) ) $out[$file] = self::dir() . '/images/' . $rel;
+			if ( preg_match( '~^(?:[\w-]+/)*[\w.-]+\.(?:jpe?g|png)$~iD', $rel ) ) $out[$file] = $file;
 		}
 		return $out;
 	}
@@ -27,6 +27,14 @@ trait Performance_Images {
 	private static function convert( $file, $dest, $type, &$reason ) {
 		$reason = 'Source file missing';
 		if ( ! is_file( $file ) ) return 'skipped';
+		$base = wp_get_upload_dir()['basedir'] . '/';
+		if ( 0 === strpos( $file, $base ) ) {
+			$legacy = self::dir() . '/images/' . substr( $file, strlen( $base ) ) . '.' . $type;
+			if ( is_file( $legacy ) ) {
+				if ( ! is_file( $dest ) ) @rename( $legacy, $dest );
+				if ( is_file( $legacy ) ) @unlink( $legacy );
+			}
+		}
 		$reason = 'Already up to date';
 		if ( is_file( $dest ) && filesize( $dest ) && filemtime( $dest ) >= filemtime( $file ) ) return 'skipped';
 		$dimensions = @getimagesize( $file );
@@ -95,7 +103,7 @@ trait Performance_Images {
 					// but let already-current files advance without one HTTP request apiece.
 					if ( $left <= 0 || ( $interactive && $encoded ) || microtime( true ) - $start > ( $interactive ? 4 : 15 ) ) break 2;
 					list( $file, $dest, $ext ) = $tasks[$i];
-					$state['current'] = substr( $dest, strlen( self::dir() . '/images/' ) );
+					$state['current'] = substr( $dest, strlen( wp_get_upload_dir()['basedir'] . '/' ) );
 					if ( $interrupted === $state['current'] ) {
 						self::record( $state, 'failed', $interrupted, 'Previous conversion interrupted. Original retained; continuing this scan.' );
 						$state['offset'] = $i+1;
@@ -139,19 +147,8 @@ trait Performance_Images {
 		} finally { flock( $fh, LOCK_UN ); fclose( $fh ); }
 	}
 
-	private static function prune_images( &$state ) {
-		global $wpdb;
-		$base = self::dir() . '/images/';
-		if ( ! is_dir( $base ) || is_link( $base ) || is_link( self::dir() ) ) return;
-		$known = array();
-		$ids = $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type='attachment' AND post_status='inherit' AND post_mime_type IN ('image/jpeg','image/png')" );
-		foreach ( $ids as $id ) {
-			foreach ( self::image_paths( $id ) as $dest ) {
-				$rel = substr( $dest, strlen( $base ) );
-				$known[ $rel . '.avif' ] = true;
-				$known[ $rel . '.webp' ] = true;
-			}
-		}
+	private static function unlink_converted( $base, $known, $pattern ) {
+		if ( ! is_dir( $base ) || is_link( $base ) ) return 0;
 		$removed = 0;
 		$it = new \RecursiveDirectoryIterator( $base, \FilesystemIterator::SKIP_DOTS );
 		foreach ( new \RecursiveIteratorIterator( $it ) as $entry ) {
@@ -159,11 +156,32 @@ trait Performance_Images {
 			$path = $entry->getPathname();
 			if ( 0 !== strpos( $path, $base ) ) continue;
 			$rel = substr( $path, strlen( $base ) );
-			if ( ! preg_match( '/\.(?:avif|webp)$/iD', $rel ) || isset( $known[$rel] ) ) continue;
+			if ( ! preg_match( $pattern, $rel ) || isset( $known[$rel] ) ) continue;
 			if ( @unlink( $path ) ) ++$removed;
 		}
-		$dirs = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $base, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
-		foreach ( $dirs as $entry ) if ( $entry->isDir() && ! $entry->isLink() ) @rmdir( $entry->getPathname() );
+		return $removed;
+	}
+
+	private static function prune_images( &$state ) {
+		global $wpdb;
+		$base = wp_get_upload_dir()['basedir'] . '/';
+		if ( is_link( rtrim( $base, '/' ) ) ) return;
+		$known = array();
+		$ids = $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type='attachment' AND post_status='inherit' AND post_mime_type IN ('image/jpeg','image/png')" );
+		foreach ( $ids as $id ) {
+			foreach ( self::image_paths( $id ) as $file ) {
+				$rel = substr( $file, strlen( $base ) );
+				$known[ $rel . '.avif' ] = true;
+				$known[ $rel . '.webp' ] = true;
+			}
+		}
+		$removed = self::unlink_converted( $base, $known, '/\.(?:jpe?g|png)\.(?:avif|webp)$/iD' );
+		$legacy = self::dir() . '/images/';
+		if ( ! is_link( self::dir() ) ) $removed += self::unlink_converted( $legacy, array(), '/\.(?:avif|webp)$/iD' );
+		if ( is_dir( $legacy ) && ! is_link( $legacy ) ) {
+			$dirs = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $legacy, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
+			foreach ( $dirs as $entry ) if ( $entry->isDir() && ! $entry->isLink() ) @rmdir( $entry->getPathname() );
+		}
 		if ( $removed ) self::record( $state, 'skipped', 'Prune', $removed . ' converted file' . ( 1 === $removed ? '' : 's' ) . ' removed. Original is no longer in the Media Library.' );
 	}
 
