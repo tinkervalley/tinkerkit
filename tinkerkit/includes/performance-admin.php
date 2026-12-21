@@ -72,7 +72,8 @@ if ( 'cron' === $tab ) :
 	<p><code>wp-content/tinkerkit/cache/</code> · Saving or unpublishing a public post removes that URL's file only. The next visit is rendered by PHP and stored, so the visit after that is served from disk. Home and archives stay cached until a rule includes them. Saving a menu, switching the theme, or saving the GSAP library clears every cached page.</p>
 	<p>Preload runs from the rules below, Refresh all, Run Now and the toolbar. A failed preload leaves the current file in place. Daily and weekly times use <?php echo esc_html( wp_timezone_string() ); ?> and need the host WP-Cron task. Each page is stored as HTML and gzip; browsers that accept gzip receive the compressed file.</p>
 	<p>For public, identical HTML only. Exclude member areas, nonce-based forms, location-dependent content and custom checkout routes. Avoid other full-page caches. Authorization bypasses the cache. Logged-in HTML is not stored.</p>
-	<?php $check( 'cookies', 'Cache pages that set a cookie or send Cache-Control no-store, and serve that file when the request has cookies' ); ?>
+	<?php $check( 'analytics', 'Serve existing public cache hits to visitors with only Google Analytics cookies (_ga, _ga_*, _gid)' ); ?>
+	<p>Only cookie-free requests can populate the cache. Login, cart, consent, session and unknown cookies bypass it. Private, no-store, no-cache, Set-Cookie and Vary: Cookie responses are never stored.</p>
 	<label>Excluded path prefixes (one per line, e.g. /members/)<br><textarea name="exclude" rows="3" class="regular-text"><?php echo esc_textarea( $s['exclude'] ); ?></textarea></label>
 	<label>Ignored query parameters (one per line, e.g. utm_source)<br><textarea name="params" rows="3" class="regular-text"><?php echo esc_textarea( $s['params'] ?? '' ); ?></textarea></label>
 	<p>Any other query parameter bypasses the cache. Listed parameters use the same file as the page without a query string.</p>
@@ -140,7 +141,8 @@ if ( 'cron' === $tab ) :
 	<p>Scans Media Library JPEG and PNG files including generated sizes. Originals are kept. AVIF and WebP files are saved beside them, for example <code>photo.jpg.avif</code>. Apache can rewrite the original URL to that file. Hosts that already serve the double extension do not need the rewrite.</p>
 	<?php $check( 'embed', 'Write converted image URLs into cached HTML' ); ?>
 	<p>The Apache rules stay in place. Cached pages also name the AVIF or WebP file for CSS backgrounds, image tags and preloads when that file exists. Browsers that do not understand <code>image-set()</code> keep the original URL. Turning this on or off clears the page cache.</p>
-	<?php $check( 'upload', 'Convert JPEG and PNG files when they are uploaded' ); ?>
+	<?php $check( 'upload', 'Queue JPEG and PNG conversion after WordPress saves upload metadata (WP-Cron)' ); ?>
+	<p>Only new TinkerKit conversions are tracked for cleanup. Existing untracked files are preserved. No full uploads directory scan is needed.</p>
 	<h3>Host capabilities</h3>
 	<?php
 	$gd = function_exists( 'gd_info' ) ? gd_info() : array();

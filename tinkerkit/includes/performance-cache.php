@@ -52,7 +52,12 @@ trait Performance_Cache {
 
 	public static function mark_public() {
 		if ( empty( $_SERVER['HTTP_X_TINKERKIT_WARM'] ) || ! self::is_public_view() ) return;
+		if ( self::session_active() && ! headers_sent() ) header( 'X-TinkerKit-Session: yes' );
 		if ( ! headers_sent() ) header( 'X-TinkerKit-Public: yes' );
+	}
+
+	private static function session_active() {
+		return function_exists( 'session_status' ) && PHP_SESSION_ACTIVE === session_status();
 	}
 
 	private static function current_url() {
@@ -63,10 +68,10 @@ trait Performance_Cache {
 
 	private static function can_capture() {
 		if ( 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) return false;
-		$s = self::config();
-		if ( ! self::query_cacheable( (string) ( $_SERVER['QUERY_STRING'] ?? '' ) ) || ! empty( $_SERVER['HTTP_AUTHORIZATION'] ) ) return false;
-		if ( empty( $s['cookies'] ) && ( ! empty( $_COOKIE ) || ! empty( $_SERVER['HTTP_COOKIE'] ) ) ) return false;
-		if ( ! is_file( self::dir() . '/cache.enabled' ) || ! self::is_public_view() ) return false;
+		// Ignored query parameters and analytics cookies are for static reads only.
+		if ( '' !== ( $_SERVER['QUERY_STRING'] ?? '' ) || ! empty( $_SERVER['HTTP_AUTHORIZATION'] ) || ! empty( $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ) ) return false;
+		if ( ! empty( $_COOKIE ) || '' !== ( $_SERVER['HTTP_COOKIE'] ?? '' ) ) return false;
+		if ( self::session_active() || ! is_file( self::dir() . '/cache.enabled' ) || ! self::is_public_view() ) return false;
 		return (bool) self::page_file( self::current_url() );
 	}
 
@@ -110,10 +115,14 @@ trait Performance_Cache {
 			return (string) ( $headers[strtolower( $key )] ?? '' );
 		};
 		if ( 200 !== (int) $code ) return 'HTTP ' . (int) $code . ( $code >= 300 && $code < 400 ? ' redirect' : '' );
-		$s = self::config();
-		if ( empty( $s['cookies'] ) && '' !== $get( 'set-cookie' ) ) return 'Response sets a cookie';
-		if ( empty( $s['cookies'] ) && preg_match( '/private|no-store|no-cache/i', $get( 'cache-control' ), $m ) ) return 'Cache-Control: ' . $m[0];
-		$vary = empty( $s['cookies'] ) ? 'cookie|authorization|user-agent|\*' : 'authorization|user-agent|\*';
+		$cookie = '' !== $get( 'set-cookie' );
+		if ( preg_match( '/private|no-store|no-cache/i', $get( 'cache-control' ) ) ) {
+			return 'Cache-Control: ' . $get( 'cache-control' ) . ( $cookie ? ' · Set-Cookie present' : '' )
+				. ( 'yes' === $get( 'x-tinkerkit-session' ) ? ' · PHP session active' : '' );
+		}
+		if ( $cookie ) return 'Response sets a cookie';
+		if ( 'yes' === $get( 'x-tinkerkit-session' ) ) return 'PHP session active';
+		$vary = 'cookie|authorization|user-agent|\*';
 		if ( preg_match( '/' . $vary . '/i', $get( 'vary' ), $m ) ) return 'Vary: ' . $m[0];
 		if ( 'yes' !== strtolower( $get( 'x-tinkerkit-public' ) ) ) return 'Missing X-TinkerKit-Public header';
 		if ( 0 !== stripos( $get( 'content-type' ), 'text/html' ) ) return 'Not HTML';
@@ -316,8 +325,8 @@ trait Performance_Cache {
 			if ( false !== $plain ) $html = $plain;
 		}
 		$headers = array();
-		foreach ( array( 'set-cookie', 'cache-control', 'vary', 'x-tinkerkit-public', 'content-type' ) as $key )
-			$headers[$key] = (string) wp_remote_retrieve_header( $r, $key );
+		foreach ( array( 'set-cookie', 'cache-control', 'vary', 'x-tinkerkit-public', 'x-tinkerkit-session', 'content-type' ) as $key )
+			$headers[$key] = implode( ', ', (array) wp_remote_retrieve_header( $r, $key ) );
 		return self::store( $file, $html, (int) wp_remote_retrieve_response_code( $r ), $headers, $epoch, $reason );
 	}
 

@@ -19,24 +19,43 @@ trait Performance_Images {
 		return $out;
 	}
 
-	public static function remove_images( $id ) {
-		foreach ( self::image_paths( $id ) as $dest )
-			foreach ( array( 'webp', 'avif' ) as $ext ) if ( is_file( "$dest.$ext" ) ) @unlink( "$dest.$ext" );
+	private const OUTPUTS = '_tvkit_generated_images';
+
+	// Only delete a recorded output if it still contains the bytes we wrote.
+	private static function owned( $file, $digest ) {
+		return is_string( $digest ) && is_file( $file ) && ! is_link( $file )
+			&& hash_file( 'sha256', $file ) === $digest;
 	}
 
-	private static function convert( $file, $dest, $type, &$reason ) {
+	public static function remove_images( $id ) {
+		$files = get_post_meta( $id, self::OUTPUTS, true );
+		if ( ! is_array( $files ) || ! $files ) return;
+		$root = realpath( wp_get_upload_dir()['basedir'] );
+		if ( ! $root ) return;
+		foreach ( $files as $rel=>$digest ) {
+			if ( ! preg_match( '~^(?:[\w-]+/)*[\w.-]+\.(?:jpe?g|png)\.(?:avif|webp)$~iD', $rel ) ) continue;
+			$path = $root . '/' . $rel;
+			if ( realpath( $path ) === $path && self::owned( $path, $digest ) ) @unlink( $path );
+		}
+	}
+
+	private static function convert( $id, $file, $dest, $type, &$reason ) {
 		$reason = 'Source file missing';
 		if ( ! is_file( $file ) ) return 'skipped';
 		$base = wp_get_upload_dir()['basedir'] . '/';
-		if ( 0 === strpos( $file, $base ) ) {
-			$legacy = self::dir() . '/images/' . substr( $file, strlen( $base ) ) . '.' . $type;
-			if ( is_file( $legacy ) ) {
-				if ( ! is_file( $dest ) ) @rename( $legacy, $dest );
-				if ( is_file( $legacy ) ) @unlink( $legacy );
-			}
+		$rel = substr( $dest, strlen( $base ) );
+		$files = get_post_meta( $id, self::OUTPUTS, true );
+		if ( ! is_array( $files ) ) $files = array();
+		$replace = false;
+		if ( file_exists( $dest ) || is_link( $dest ) ) {
+			$reason = 'Existing untracked output preserved';
+			if ( ! isset( $files[$rel] ) || is_link( $dest ) ) return 'skipped';
+			$reason = 'Already up to date';
+			if ( filesize( $dest ) && filemtime( $dest ) >= filemtime( $file ) ) return 'skipped';
+			$reason = 'Output changed externally; preserved';
+			if ( ! self::owned( $dest, $files[$rel] ) ) return 'skipped';
+			$replace = true;
 		}
-		$reason = 'Already up to date';
-		if ( is_file( $dest ) && filesize( $dest ) && filemtime( $dest ) >= filemtime( $file ) ) return 'skipped';
 		$dimensions = @getimagesize( $file );
 		if ( $dimensions ) {
 			$limit = wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) );
@@ -62,7 +81,16 @@ trait Performance_Images {
 			if ( $result['path'] !== $tmp || ! is_file( $tmp ) || ! filesize( $tmp )
 				|| wp_get_image_mime( $tmp ) !== $mime ) return 'failed';
 			$reason = 'Could not write output file';
+			$digest = hash_file( 'sha256', $tmp );
+			if ( ! $digest ) return 'failed';
+			clearstatcache( true, $dest );
+			if ( $replace ? ! self::owned( $dest, $files[$rel] ) : ( file_exists( $dest ) || is_link( $dest ) ) ) {
+				$reason = 'Output changed during conversion; preserved';
+				return 'skipped';
+			}
 			if ( ! rename( $tmp, $dest ) ) return 'failed';
+			$files[$rel] = $digest;
+			update_post_meta( $id, self::OUTPUTS, $files );
 			$reason = size_format( filesize( $file ) ) . ' → ' . size_format( filesize( $dest ) );
 			return 'converted';
 		} catch ( \Throwable $e ) {
@@ -112,7 +140,7 @@ trait Performance_Images {
 						continue;
 					}
 					update_option( 'tvkit_image_state', $state, false );
-					$result = self::convert( $file, $dest, $ext, $reason );
+					$result = self::convert( $id, $file, $dest, $ext, $reason );
 					$encoded = 'skipped' !== $result;
 					self::record( $state, $result, $state['current'], $reason );
 					$state['offset'] = $i+1;
@@ -124,67 +152,48 @@ trait Performance_Images {
 			$state['running'] = $ids && ( $state['id'] < (int) end( $ids ) || count( $ids ) > $s['batch'] );
 			$state['current'] = '';
 			$state['time'] = current_time( 'mysql' );
-			if ( empty( $state['running'] ) ) self::prune_images( $state );
 			update_option( 'tvkit_image_state', $state, false );
 			if ( $automatic && $state['running'] && ! wp_next_scheduled( 'tvkit_image_batch' ) )
 				wp_schedule_single_event( time()+30, 'tvkit_image_batch' );
 		} finally { fclose( $fh ); }
 	}
 
-	public static function convert_upload( $id ) {
+	// WordPress updates attachment metadata repeatedly as it creates sizes. Wait
+	// until the saved metadata can be read and coalesce notifications per upload.
+	public static function queue_upload( $meta_id, $id, $key ) {
+		if ( '_wp_attachment_metadata' !== $key || ! in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png' ), true ) ) return;
+		$args = array( (int) $id, 0 );
+		if ( ! wp_next_scheduled( 'tvkit_convert_upload', $args ) )
+			wp_schedule_single_event( time()+30, 'tvkit_convert_upload', $args );
+	}
+
+	public static function convert_upload( $id, $offset = 0 ) {
 		$s = self::config();
 		if ( ! $s['images'] || empty( $s['upload'] ) ) return;
-		$lock = self::dir() . '/images.lock';
-		$fh = @fopen( $lock, 'c' );
-		if ( ! $fh || ! flock( $fh, LOCK_EX ) ) return;
+		$fh = @fopen( self::dir() . '/images.lock', 'c' );
+		if ( ! $fh ) return;
+		if ( ! flock( $fh, LOCK_EX | LOCK_NB ) ) {
+			fclose( $fh );
+			wp_schedule_single_event( time()+60, 'tvkit_convert_upload', array( $id, $offset ) );
+			return;
+		}
 		try {
+			$index = 0;
+			$start = microtime( true );
 			foreach ( self::image_paths( $id ) as $file=>$path ) {
 				foreach ( array( 'avif', 'webp' ) as $ext ) {
 					if ( empty( $s[$ext] ) ) continue;
-					if ( 'failed' === self::convert( $file, "$path.$ext", $ext, $reason ) ) error_log( 'TinkerKit: ' . $reason );
+					if ( $index < $offset ) { $index++; continue; }
+					if ( $index - $offset >= $s['batch'] || microtime( true ) - $start > 10 ) {
+						wp_schedule_single_event( time()+30, 'tvkit_convert_upload', array( $id, $index ) );
+						return;
+					}
+					if ( 'failed' === self::convert( $id, $file, "$path.$ext", $ext, $reason ) ) error_log( 'TinkerKit: ' . $reason );
+					$index++;
 				}
 			}
-		} finally { flock( $fh, LOCK_UN ); fclose( $fh ); }
+		} finally { fclose( $fh ); }
 	}
-
-	private static function unlink_converted( $base, $known, $pattern ) {
-		if ( ! is_dir( $base ) || is_link( $base ) ) return 0;
-		$removed = 0;
-		$it = new \RecursiveDirectoryIterator( $base, \FilesystemIterator::SKIP_DOTS );
-		foreach ( new \RecursiveIteratorIterator( $it ) as $entry ) {
-			if ( $entry->isLink() || ! $entry->isFile() ) continue;
-			$path = $entry->getPathname();
-			if ( 0 !== strpos( $path, $base ) ) continue;
-			$rel = substr( $path, strlen( $base ) );
-			if ( ! preg_match( $pattern, $rel ) || isset( $known[$rel] ) ) continue;
-			if ( @unlink( $path ) ) ++$removed;
-		}
-		return $removed;
-	}
-
-	private static function prune_images( &$state ) {
-		global $wpdb;
-		$base = wp_get_upload_dir()['basedir'] . '/';
-		if ( is_link( rtrim( $base, '/' ) ) ) return;
-		$known = array();
-		$ids = $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type='attachment' AND post_status='inherit' AND post_mime_type IN ('image/jpeg','image/png')" );
-		foreach ( $ids as $id ) {
-			foreach ( self::image_paths( $id ) as $file ) {
-				$rel = substr( $file, strlen( $base ) );
-				$known[ $rel . '.avif' ] = true;
-				$known[ $rel . '.webp' ] = true;
-			}
-		}
-		$removed = self::unlink_converted( $base, $known, '/\.(?:jpe?g|png)\.(?:avif|webp)$/iD' );
-		$legacy = self::dir() . '/images/';
-		if ( ! is_link( self::dir() ) ) $removed += self::unlink_converted( $legacy, array(), '/\.(?:avif|webp)$/iD' );
-		if ( is_dir( $legacy ) && ! is_link( $legacy ) ) {
-			$dirs = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $legacy, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
-			foreach ( $dirs as $entry ) if ( $entry->isDir() && ! $entry->isLink() ) @rmdir( $entry->getPathname() );
-		}
-		if ( $removed ) self::record( $state, 'skipped', 'Prune', $removed . ' converted file' . ( 1 === $removed ? '' : 's' ) . ' removed. Original is no longer in the Media Library.' );
-	}
-
 	public static function schedule_images() {
 		$s = self::config();
 		if ( ! $s['images'] || 'manual' === $s['frequency'] || wp_next_scheduled( 'tvkit_image_start' ) ) return;

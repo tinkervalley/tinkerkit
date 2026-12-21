@@ -10,17 +10,25 @@ function size_format( $bytes ) { return "$bytes B"; }
 function get_transient() { return false; }
 function set_transient() {}
 function delete_transient() {}
-function wp_next_scheduled() { return false; }
-function wp_schedule_single_event() {}
+function wp_next_scheduled( $hook, $args = array() ) { return $GLOBALS['tasks'][$hook][serialize( $args )] ?? false; }
+function wp_schedule_single_event( $time, $hook, $args = array() ) { $GLOBALS['tasks'][$hook][serialize( $args )] = $time; }
+function wp_date() { return 'now'; }
+function get_post_meta( $id, $key, $single ) { return $GLOBALS['meta'][$id][$key] ?? ''; }
+function update_post_meta( $id, $key, $value ) { $GLOBALS['meta'][$id][$key] = $value; }
+function get_post_mime_type() { return 'image/jpeg'; }
 function trailingslashit( $url ) { return rtrim( $url, '/' ) . '/'; }
 function test_tk( $value ) { if ( ! $value ) throw new Exception( 'Failed at ' . debug_backtrace()[0]['line'] ); }
 $s = P::config();
-test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] && $s['cookies'] && '' === $s['params'] );
+test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] && ! $s['analytics'] && '' === $s['params'] );
 $s['cache'] = $s['images'] = true;
 $rules = P::rules( $s );
 test_tk( strpos( $rules, 'index.html.gz' ) !== false && strpos( $rules, 'TK_CACHE' ) !== false );
-test_tk( false !== strpos( $rules, "RewriteCond %{HTTPS} ^on$\nRewriteCond %{QUERY_STRING} ^$\nRewriteCond %{HTTP:Authorization}" ) );
-test_tk( false === strpos( $rules, 'HTTP:Cookie' ) );
+test_tk( false !== strpos( $rules, "RewriteCond %{HTTPS} ^on$\nRewriteCond %{QUERY_STRING} ^$\nRewriteCond %{HTTP:Cookie} ^$" ) );
+$analytics = $s;
+$analytics['analytics'] = true;
+test_tk( preg_match( '/RewriteCond %{HTTP:Cookie} (\S+)/', P::rules( $analytics ), $m ) === 1 );
+foreach ( array( '', '_ga=GA1.2', '_ga=123; _gid=456', '_ga_ABC=GS2.3$abc' ) as $cookie ) test_tk( preg_match( '#' . $m[1] . '#D', $cookie ) === 1 );
+foreach ( array( 'PHPSESSID=abc','wordpress_logged_in_abc=1','_ga=1; wp_woocommerce_session_test=abc','wp-postpass_test=abc' ) as $cookie ) test_tk( preg_match( '#' . $m[1] . '#D', $cookie ) === 0 );
 $strict = $s;
 $strict['cookies'] = false;
 $strict['params'] = "utm_source\nfbclid";
@@ -69,10 +77,11 @@ $url = home_url() . '/';
 test_tk( 'cached' === P::warm( $url ) );
 test_tk( file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
 test_tk( gzdecode( file_get_contents( P::page_file( $url ) . '.gz' ) ) === wp_remote_retrieve_body() );
-foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie', 'cache-control'=>'no-store, no-cache, must-revalidate' ) as $key=>$value ) {
+$options = array( 'cookies'=>true, 'analytics'=>true );
+foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie', 'cache-control'=>'no-store, no-cache, must-revalidate', 'x-tinkerkit-session'=>'yes' ) as $key=>$value ) {
 	$old = $headers;
 	$headers[$key] = $value;
-	test_tk( 'cached' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
+	test_tk( 'skipped' === P::warm( $url ) );
 	$headers = $old;
 }
 $options = array( 'cookies'=>false );
@@ -154,7 +163,7 @@ unlink( $root . '/cache/index.html.gz' );
 unlink( $root . '/cache.enabled' );
 rmdir( $root . '/cache' );
 rmdir( $root );
-rmdir( WP_CONTENT_DIR );
+// The upload directory is reused by the conversion checks below.
 function is_multisite() { return false; }
 function esc_url( $s ) { return $s; }
 function esc_attr( $s ) { return htmlspecialchars( $s ); }
@@ -210,7 +219,9 @@ for ( $i = 1; $i <= 4; ++$i ) {
 	test_tk( ( $i < 4 ) === $written['tvkit_image_state']['running'] );
 	if ( 1 === $i ) test_tk( is_file( WP_CONTENT_DIR . '/uploads/2026/old.jpg.avif' ) && is_file( $root . '/images/2026/stale.jpg.avif' ) );
 }
-test_tk( ! is_file( WP_CONTENT_DIR . '/uploads/2026/old.jpg.avif' ) && ! is_file( $root . '/images/2026/stale.jpg.avif' ) );
+test_tk( is_file( WP_CONTENT_DIR . '/uploads/2026/old.jpg.avif' ) && is_file( $root . '/images/2026/stale.jpg.avif' ) );
+unlink( WP_CONTENT_DIR . '/uploads/2026/old.jpg.avif' );
+unlink( $root . '/images/2026/stale.jpg.avif' );
 test_tk( is_file( WP_CONTENT_DIR . '/uploads/2026/photo.jpg.avif' ) );
 test_tk( 4 === $written['tvkit_image_state']['converted'] );
 test_tk( 1 === P::status( 'images' )['done'] && 4 === P::status( 'images' )['success'] );
@@ -226,9 +237,15 @@ $options['upload'] = false;
 P::convert_upload( 1 );
 foreach ( P::image_paths( 1 ) as $dest ) test_tk( ! is_file( $dest . '.avif' ) );
 $options['upload'] = true;
+P::queue_upload( 10, 1, '_wp_attachment_metadata' );
+test_tk( wp_next_scheduled( 'tvkit_convert_upload', array( 1, 0 ) ) > 0 );
 P::convert_upload( 1 );
 foreach ( P::image_paths( 1 ) as $dest ) test_tk( is_file( $dest . '.avif' ) && is_file( $dest . '.webp' ) );
+$other = WP_CONTENT_DIR . '/uploads/2026/photo.jpg.webp';
+file_put_contents( $other, 'other tool' );
 P::remove_images( 1 );
+test_tk( 'other tool' === file_get_contents( $other ) );
+unlink( $other );
 foreach ( P::image_paths( 1 ) as $file=>$dest ) {
 	test_tk( ! file_exists( $dest . '.avif' ) && ! file_exists( $dest . '.webp' ) && 'source' === file_get_contents( $file ) );
 	unlink( $file );

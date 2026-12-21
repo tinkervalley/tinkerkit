@@ -10,7 +10,11 @@ trait Performance_Rewrites {
 		$out = '';
 		if ( $s['cache'] ) {
 			$query = self::query_rule( $s['params'] ?? '' );
-			$cookie = empty( $s['cookies'] ) ? "\nRewriteCond %{HTTP:Cookie} ^$" : '';
+			$cookie = "\nRewriteCond %{HTTP:Cookie} ^$";
+			if ( ! empty( $s['analytics'] ) ) {
+				$pair = '(?:_ga(?:_[A-Z0-9]+)?|_gid)=[A-Za-z0-9.$_-]+';
+				$cookie = "\nRewriteCond %{HTTP:Cookie} ^(?:$pair(?:;[[:blank:]]*$pair)*)?$";
+			}
 			$out .= <<<RULES
 # BEGIN TinkerKit Cache
 <IfModule mod_headers.c>

@@ -15,7 +15,7 @@ final class Performance {
 
 	public static function config() {
 		return get_option( self::OPTION, array() ) + array(
-			'cron'=>false, 'cache'=>false, 'hover'=>false, 'refresh'=>0, 'rules'=>array(), 'exclude'=>'', 'origin'=>'', 'cookies'=>true, 'params'=>'',
+			'cron'=>false, 'cache'=>false, 'hover'=>false, 'refresh'=>0, 'rules'=>array(), 'exclude'=>'', 'origin'=>'', 'analytics'=>false, 'params'=>'',
 			'images'=>false, 'avif'=>true, 'webp'=>true, 'embed'=>false, 'upload'=>false, 'frequency'=>'manual', 'day'=>1, 'time'=>'02:00', 'batch'=>10,
 		);
 	}
@@ -54,8 +54,12 @@ final class Performance {
 			self::schedule_images();
 			self::images();
 		} );
-		if ( $s['images'] && ! empty( $s['upload'] ) )
-			add_action( 'wp_update_attachment_metadata', array( __CLASS__, 'convert_upload' ), 10, 1 );
+		add_action( 'delete_attachment', array( __CLASS__, 'remove_images' ) );
+		add_action( 'tvkit_convert_upload', array( __CLASS__, 'convert_upload' ), 10, 2 );
+		if ( $s['images'] && ! empty( $s['upload'] ) ) {
+			foreach ( array( 'added_post_meta', 'updated_post_meta' ) as $hook )
+				add_action( $hook, array( __CLASS__, 'queue_upload' ), 10, 3 );
+		}
 		if ( $s['hover'] ) add_action( 'wp_enqueue_scripts', static function () use ( $s ) {
 			if ( is_user_logged_in() || is_preview() ) return;
 			wp_enqueue_script( 'tk-prefetch', plugins_url( 'assets/prefetch.js', PLUGIN_FILE ), array(), VERSION, true );
@@ -117,7 +121,7 @@ final class Performance {
 	}
 
 	private static function clear_jobs( $tab ) {
-		$hooks = 'cache' === $tab ? array( 'tvkit_refresh', 'tvkit_preload','tvkit_cache_batch' ) : array( 'tvkit_image_start', 'tvkit_image_batch' );
+		$hooks = 'cache' === $tab ? array( 'tvkit_refresh', 'tvkit_preload','tvkit_cache_batch' ) : array( 'tvkit_image_start', 'tvkit_image_batch', 'tvkit_convert_upload' );
 		if ( 'cache' === $tab ) {
 			delete_option( 'tvkit_cache_state' );
 			delete_transient( 'tvkit_disk_count' );
@@ -153,7 +157,8 @@ final class Performance {
 		if ( 'cache' === $tab ) {
 			$s['hover'] = ! empty( $p['hover'] );
 			$s['exclude'] = sanitize_textarea_field( $p['exclude'] ?? '' );
-			$s['cookies'] = ! empty( $p['cookies'] );
+			unset( $s['cookies'] );
+			$s['analytics'] = ! empty( $p['analytics'] );
 			$names = array();
 			foreach ( explode( "\n", sanitize_textarea_field( $p['params'] ?? '' ) ) as $line ) {
 				$name = trim( $line );

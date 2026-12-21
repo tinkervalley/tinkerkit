@@ -73,10 +73,21 @@ trait Performance_Toolbar {
 		if ( ! current_user_can( 'manage_options' ) || is_multisite() || wp_doing_ajax() ) return;
 		$s = self::config();
 		if ( ! $s['cache'] && ! $s['images'] ) return;
-		if ( '5' === get_option( 'tvkit_header_rules' ) ) return;
+		if ( '6' === get_option( 'tvkit_header_rules' ) ) return;
 		try {
+			// Older versions could store personalized HTML. Stop serving those files
+			// before switching rules, and leave the flag off if migration fails.
+			$flag = self::dir() . '/cache.enabled';
+			if ( $s['cache'] ) {
+				if ( is_file( $flag ) && ! unlink( $flag ) ) throw new \RuntimeException( 'Cannot disable old cache. Check permissions immediately.' );
+				update_option( 'tvkit_epoch', wp_generate_uuid4(), false );
+				self::purge();
+				delete_transient( 'tvkit_disk_count' );
+			}
 			self::install_rules( $s );
-			update_option( 'tvkit_header_rules', '5', false );
+			if ( $s['cache'] && ! touch( $flag ) ) throw new \RuntimeException( 'Cannot enable new cache rules.' );
+			update_option( 'tvkit_header_rules', '6', false );
+			if ( $s['cache'] ) self::target( array( 'action'=>'all' ) );
 		} catch ( \RuntimeException $e ) {
 			add_action( 'admin_notices', static function () use ( $e ) {
 				echo '<div class="notice notice-warning"><p>TinkerKit response headers: ' . esc_html( $e->getMessage() ) . '</p></div>';
