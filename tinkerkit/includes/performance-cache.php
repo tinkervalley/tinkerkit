@@ -6,7 +6,15 @@ trait Performance_Cache {
 	public static function page_file( $url ) {
 		$home = trailingslashit( home_url() );
 		if ( ! is_string( $url ) || 0 !== strpos( $url, $home ) ) return false;
-		$path = substr( $url, strlen( $home ) );
+		$rest = substr( $url, strlen( $home ) );
+		$query = '';
+		$split = strpos( $rest, '?' );
+		if ( false !== $split ) {
+			$query = substr( $rest, $split + 1 );
+			$rest = substr( $rest, 0, $split );
+		}
+		if ( ! self::query_cacheable( $query ) ) return false;
+		$path = $rest;
 		if ( ! preg_match( '~^(?:[a-zA-Z0-9_-]+/)*$~D', $path ) ||
 			preg_match( '~^(wp-|feed/|author/|search/|cart/|checkout/|my-account/|wc-api/|account/|login/|logout/)~i', $path ) ) return false;
 		foreach ( explode( "\n", self::config()['exclude'] ) as $prefix ) {
@@ -14,6 +22,19 @@ trait Performance_Cache {
 			if ( '' !== $prefix && 0 === strpos( $path, $prefix . '/' ) ) return false;
 		}
 		return self::dir() . '/cache/' . $path . 'index.html';
+	}
+
+	private static function query_cacheable( $query ) {
+		if ( '' === (string) $query ) return true;
+		$names = array_flip( self::param_names( self::config()['params'] ?? '' ) );
+		if ( ! $names ) return false;
+		foreach ( explode( '&', $query ) as $part ) {
+			if ( '' === $part ) continue;
+			$name = strstr( $part, '=', true );
+			if ( false === $name ) $name = $part;
+			if ( ! isset( $names[$name] ) ) return false;
+		}
+		return true;
 	}
 
 	private static function is_public_view() {
@@ -42,7 +63,9 @@ trait Performance_Cache {
 
 	private static function can_capture() {
 		if ( 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) return false;
-		if ( ! empty( $_SERVER['QUERY_STRING'] ) || ! empty( $_COOKIE ) || ! empty( $_SERVER['HTTP_COOKIE'] ) || ! empty( $_SERVER['HTTP_AUTHORIZATION'] ) ) return false;
+		$s = self::config();
+		if ( ! self::query_cacheable( (string) ( $_SERVER['QUERY_STRING'] ?? '' ) ) || ! empty( $_SERVER['HTTP_AUTHORIZATION'] ) ) return false;
+		if ( empty( $s['cookies'] ) && ( ! empty( $_COOKIE ) || ! empty( $_SERVER['HTTP_COOKIE'] ) ) ) return false;
 		if ( ! is_file( self::dir() . '/cache.enabled' ) || ! self::is_public_view() ) return false;
 		return (bool) self::page_file( self::current_url() );
 	}
@@ -87,9 +110,11 @@ trait Performance_Cache {
 			return (string) ( $headers[strtolower( $key )] ?? '' );
 		};
 		if ( 200 !== (int) $code ) return 'HTTP ' . (int) $code . ( $code >= 300 && $code < 400 ? ' redirect' : '' );
-		if ( '' !== $get( 'set-cookie' ) ) return 'Response sets a cookie';
+		$s = self::config();
+		if ( empty( $s['cookies'] ) && '' !== $get( 'set-cookie' ) ) return 'Response sets a cookie';
 		if ( preg_match( '/private|no-store|no-cache/i', $get( 'cache-control' ), $m ) ) return 'Cache-Control: ' . $m[0];
-		if ( preg_match( '/cookie|authorization|user-agent|\*/i', $get( 'vary' ), $m ) ) return 'Vary: ' . $m[0];
+		$vary = empty( $s['cookies'] ) ? 'cookie|authorization|user-agent|\*' : 'authorization|user-agent|\*';
+		if ( preg_match( '/' . $vary . '/i', $get( 'vary' ), $m ) ) return 'Vary: ' . $m[0];
 		if ( 'yes' !== strtolower( $get( 'x-tinkerkit-public' ) ) ) return 'Missing X-TinkerKit-Public header';
 		if ( 0 !== stripos( $get( 'content-type' ), 'text/html' ) ) return 'Not HTML';
 		if ( strlen( $html ) >= 5242880 ) return 'Reached the 5 MiB response limit';

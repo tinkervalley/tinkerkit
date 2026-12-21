@@ -15,7 +15,7 @@ final class Performance {
 
 	public static function config() {
 		return get_option( self::OPTION, array() ) + array(
-			'cron'=>false, 'cache'=>false, 'hover'=>false, 'refresh'=>0, 'rules'=>array(), 'exclude'=>'', 'origin'=>'',
+			'cron'=>false, 'cache'=>false, 'hover'=>false, 'refresh'=>0, 'rules'=>array(), 'exclude'=>'', 'origin'=>'', 'cookies'=>true, 'params'=>'',
 			'images'=>false, 'avif'=>true, 'webp'=>true, 'embed'=>false, 'upload'=>false, 'frequency'=>'manual', 'day'=>1, 'time'=>'02:00', 'batch'=>10,
 		);
 	}
@@ -153,6 +153,13 @@ final class Performance {
 		if ( 'cache' === $tab ) {
 			$s['hover'] = ! empty( $p['hover'] );
 			$s['exclude'] = sanitize_textarea_field( $p['exclude'] ?? '' );
+			$s['cookies'] = ! empty( $p['cookies'] );
+			$names = array();
+			foreach ( explode( "\n", sanitize_textarea_field( $p['params'] ?? '' ) ) as $line ) {
+				$name = trim( $line );
+				if ( preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $name ) ) $names[$name] = $name;
+			}
+			$s['params'] = implode( "\n", $names );
 			$s['origin'] = trim( sanitize_text_field( $p['origin'] ?? '' ) );
 			if ( '' !== $s['origin'] && ! filter_var( $s['origin'], FILTER_VALIDATE_IP ) ) throw new \RuntimeException( 'Enter a valid origin IP address, or leave it blank.' );
 			$s['refresh'] = empty( $p['refresh'] ) ? 0 : max( 5, absint( $p['refresh'] ) );

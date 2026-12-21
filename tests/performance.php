@@ -15,10 +15,22 @@ function wp_schedule_single_event() {}
 function trailingslashit( $url ) { return rtrim( $url, '/' ) . '/'; }
 function test_tk( $value ) { if ( ! $value ) throw new Exception( 'Failed at ' . debug_backtrace()[0]['line'] ); }
 $s = P::config();
-test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] );
+test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] && $s['cookies'] && '' === $s['params'] );
 $s['cache'] = $s['images'] = true;
 $rules = P::rules( $s );
 test_tk( strpos( $rules, 'index.html.gz' ) !== false && strpos( $rules, 'TK_CACHE' ) !== false );
+test_tk( false === strpos( $rules, 'HTTP:Cookie' ) );
+$strict = $s;
+$strict['cookies'] = false;
+$strict['params'] = "utm_source\nfbclid";
+$rules = P::rules( $strict );
+test_tk( false !== strpos( $rules, 'HTTP:Cookie' ) );
+test_tk( preg_match( '/RewriteCond %{QUERY_STRING} (\S+)/', $rules, $m ) === 1 );
+$pattern = '#' . $m[1] . '#D';
+foreach ( array( '', 'utm_source=a', 'fbclid=1', 'utm_source=a&fbclid=b', 'fbclid=&utm_source=x' ) as $q )
+	test_tk( preg_match( $pattern, $q ) === 1 );
+foreach ( array( 'gclid=1', 'utm_source=a&gclid=1', 'utm_sourcex=1', 'xutm_source=1' ) as $q )
+	test_tk( preg_match( $pattern, $q ) === 0 );
 test_tk( strpos( $rules, 'uploads/$1.avif' ) < strpos( $rules, 'uploads/$1.webp' ) );
 $custom = "# Custom\n# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n";
 $installed = P::merge_rules( $custom, $rules );
@@ -29,6 +41,11 @@ test_tk( false === P::merge_rules( "# BEGIN TinkerKit Cache\n" . $custom, '' ) )
 test_tk( P::page_file( home_url() . '/products/item-1/' ) === WP_CONTENT_DIR . '/tinkerkit/cache/products/item-1/index.html' );
 foreach ( array( '/members/abc/', '/private/', '/../foo/', '/foo%2Fbar/', '/wp-admin/', '/cart/', '/foo/?x=1', '.invalid/foo/' ) as $bad )
 	test_tk( ! P::page_file( home_url() . $bad ) );
+$options = array( 'params'=>"utm_source\nfbclid" );
+test_tk( P::page_file( home_url() . '/?utm_source=a&fbclid=b' ) === WP_CONTENT_DIR . '/tinkerkit/cache/index.html' );
+test_tk( P::page_file( home_url() . '/products/?utm_source=a' ) === WP_CONTENT_DIR . '/tinkerkit/cache/products/index.html' );
+test_tk( ! P::page_file( home_url() . '/?utm_source=a&gclid=1' ) );
+unset( $options );
 function wp_safe_remote_get() {
 	if ( ! empty( $GLOBALS['timeout'] ) ) return new class {
 		function get_error_message() { return 'cURL error 28: Failed to connect'; }
@@ -50,7 +67,21 @@ $url = home_url() . '/';
 test_tk( 'cached' === P::warm( $url ) );
 test_tk( file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
 test_tk( gzdecode( file_get_contents( P::page_file( $url ) . '.gz' ) ) === wp_remote_retrieve_body() );
-foreach ( array( 'set-cookie'=>'session=1', 'cache-control'=>'private', 'vary'=>'Cookie', 'x-tinkerkit-public'=>'' ) as $key=>$value ) {
+foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie' ) as $key=>$value ) {
+	$old = $headers;
+	$headers[$key] = $value;
+	test_tk( 'cached' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
+	$headers = $old;
+}
+$options = array( 'cookies'=>false );
+foreach ( array( 'set-cookie'=>'session=1', 'vary'=>'Cookie' ) as $key=>$value ) {
+	$old = $headers;
+	$headers[$key] = $value;
+	test_tk( 'skipped' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
+	$headers = $old;
+}
+unset( $options );
+foreach ( array( 'cache-control'=>'private', 'vary'=>'User-Agent', 'x-tinkerkit-public'=>'' ) as $key=>$value ) {
 	$old = $headers;
 	$headers[$key] = $value;
 	test_tk( 'skipped' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );

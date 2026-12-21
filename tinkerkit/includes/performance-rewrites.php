@@ -26,8 +26,10 @@ RewriteRule ^wp-content/tinkerkit/cache(?:/|$) - [F,NC]
 RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
 RewriteCond %{HTTP_HOST} ^{$host}$ [NC]
 RewriteCond %{HTTPS} ^{$scheme}$
-RewriteCond %{QUERY_STRING} ^$
-RewriteCond %{HTTP:Cookie} ^$
+RULES;
+			$out .= self::query_rule( $s['params'] ?? '' ) . "\n";
+			if ( empty( $s['cookies'] ) ) $out .= "RewriteCond %{HTTP:Cookie} ^$\n";
+			$out .= <<<RULES
 RewriteCond %{HTTP:Authorization} ^$
 RewriteCond %{HTTP:X-TinkerKit-Warm} ^$
 RewriteCond %{DOCUMENT_ROOT}/{$root}/cache.enabled -f
@@ -69,6 +71,24 @@ RULES;
 			$out .= "</IfModule>\n# END TinkerKit Images\n";
 		}
 		return $out;
+	}
+
+	private static function param_names( $text ) {
+		$names = array();
+		foreach ( explode( "\n", (string) $text ) as $line ) {
+			$name = trim( $line );
+			if ( preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $name ) ) $names[$name] = $name;
+		}
+		uasort( $names, static function ( $a, $b ) { return strlen( $b ) <=> strlen( $a ); } );
+		return array_values( $names );
+	}
+
+	// Empty query strings pass. A listed name may repeat. Any other parameter misses.
+	private static function query_rule( $text ) {
+		$names = self::param_names( $text );
+		if ( ! $names ) return 'RewriteCond %{QUERY_STRING} ^$';
+		$alt = implode( '|', array_map( static function ( $name ) { return preg_quote( $name, '#' ); }, $names ) );
+		return 'RewriteCond %{QUERY_STRING} ^(?:(?:' . $alt . ')(?:=[^&]*)?(?:&(?:' . $alt . ')(?:=[^&]*)?)*)?$';
 	}
 
 	public static function merge_rules( $original, $rules ) {
