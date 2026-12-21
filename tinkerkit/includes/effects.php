@@ -5,6 +5,7 @@ defined( 'ABSPATH' ) || exit;
 function clean_effects( $rows ) {
 	if ( ! is_array( $rows ) ) return false;
 	$types = array(
+		'sticky'=>array( 'fixed' ),
 		'backgrounds'=>array( 'mesh','waves','grainWaves','bloom','aurora','dots','drafting','lines','particles','spotlight','rays','beam','tiles','pulse','diamond','cubes','grain','glass','shader' ),
 		'buttons'=>array( 'arrowSlide','arrowUp','arrowCircle','arrowRotate','arrowLong','arrowDouble','arrowDrop','arrowBox','arrowSwitch','arrow','mask','ripple','edge','center','twin','wave','rings','bubble','dot','dotGrow','dotswap','flip','flipDown','flipSide','reel','marquee','marqueeBack','blur','split','prism','prismSide','sweep','anyside','pixels','stripes','strip','layers','rainbow','crystal','micro','shine','outline','lift','press','magnet','stretch','glow','soft','nudge' ),
 	);
@@ -20,6 +21,12 @@ function clean_effects( $rows ) {
 			$item[$key] = trim( $value );
 		}
 		if ( $item['published'] && ! $item['selector'] ) return false;
+		if ( 'sticky' === $kind ) {
+			$screen = $row['screen'] ?? 'mobileDown';
+			if ( ! in_array( $screen, array( 'mobileDown', 'tabletDown', 'mobilePortrait' ), true ) ) return false;
+			$out[] = array_intersect_key( $item, array_flip( array( 'kind', 'effect', 'published', 'name', 'selector' ) ) ) + array( 'screen'=>$screen );
+			continue;
+		}
 		if ( isset($row['palette']) ) {
 			if ( ! is_array($row['palette']) || count($row['palette'])<2 ) return false;
 			foreach ( $row['palette'] as $stop ) {

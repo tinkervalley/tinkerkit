@@ -3,7 +3,7 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
   let kind,row,preview=false,clean=[],timer,samples;
   const rows=()=>library().effects;
   const items=()=>rows().filter(r=>r.kind===kind);
-  const title=()=>kind==='buttons'?'Buttons':'Backgrounds';
+  const title=()=>kind==='sticky'?'Sticky Backgrounds':kind==='buttons'?'Buttons':'Backgrounds';
   const api=()=>canvas()?.contentWindow.TVKitEffects;
   function stop(){
     clearTimeout(timer);
@@ -23,6 +23,10 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
     if(!error){
       const doc=canvas().contentDocument;
       const matches=row.selector?doc.querySelectorAll(row.selector).length:0;
+      if(row.kind==='sticky' && matches){
+        if(!canvas().contentWindow.matchMedia(fx.screens[row.screen]).matches)return message('Switch the canvas to the selected mobile width to preview.');
+        if(![...doc.querySelectorAll(row.selector)].some(el=>el.hasAttribute('data-tke-fixed')))return message('No background image found. Target the element with the Bricks background.');
+      }
       message(matches+' matches · '+count+' active elements including published effects.');
     }
   }
@@ -125,6 +129,7 @@ My background idea: `;
       for(const selector of [r.selector,r.source,r.texture==='image'?r.image:'']){
         if(selector)try{document.querySelector(selector);}catch{throw Error('Check selector: '+selector);}
       }
+      if(r.kind==='sticky')continue;
       for(const key of ['color','accent','text','base'])if(!CSS.supports('color',r[key]))throw Error('Check '+key+' for '+(r.name||r.selector)+'.');
       if(r.effect.startsWith('arrow')&&r.effect!=='arrow'){
         const options=fx.arrowOptions(r);
@@ -142,8 +147,9 @@ My background idea: `;
     cancelAnimationFrame(samples);
     clean.splice(0).forEach(fn=>fn());
     const bg=kind==='backgrounds';
-    if(!row)return '<h3>'+title()+'</h3>'+button('fx-new',bg?'+ Background':'+ Button style','accent')+
-      '<p>'+(bg?'Stack layers by targeting the same selector. Later layers appear on top.':'Target existing Bricks buttons by class. The first matching style wins.')+'</p>'+
+    const sticky=kind==='sticky';
+    if(!row)return '<h3>'+title()+'</h3>'+button('fx-new',sticky?'+ Section':bg?'+ Background':'+ Button style','accent')+
+      '<p>'+(sticky?'Choose a section with a Bricks background image. Set Attachment to Fixed in Bricks for desktop. TinkerKit handles mobile.':bg?'Stack layers by targeting the same selector. Later layers appear on top.':'Target existing Bricks buttons by class. The first matching style wins.')+'</p>'+
       items().map((r,i)=>'<button class="module" data-act="fx-open-'+i+'"><span>'+esc(r.name||r.selector||'Untitled')+'<small>'+esc(fx.types[kind][r.effect])+' · '+(r.published?'Published':'Draft')+'</small></span>›</button>').join('');
     const field=(key,label,options=null)=>'<label>'+label+(options?
       '<select data-fx="'+key+'">'+options.map(v=>'<option '+(row[key]===v?'selected':'')+'>'+v+'</option>').join('')+'</select>':
@@ -152,6 +158,15 @@ My background idea: `;
     const number=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" step="any" data-fx="'+key+'" value="'+row[key]+'"></label>';
     const color=(key,label)=>'<label>'+label+'<span class="fx-color"><input type="color" data-swatch="'+key+'" value="'+(/^#[a-f0-9]{6}$/i.test(row[key])?row[key]:'#888888')+'"><input data-fx="'+key+'" value="'+esc(row[key])+'"></span></label>';
     const type=row.effect;
+    const intro=button('fx-back','‹ '+title())+'<h3>'+esc(fx.types[kind][type])+'</h3>'+
+      check('preview','Preview in canvas',preview)+check('published','Publish on Save')+
+      field('name','Name')+field('selector','Target selector')+button('fx-pick','Pick from canvas');
+    if(sticky)return intro+'<label>Apply on<select data-fx="screen">'+
+      Object.entries({mobilePortrait:'Portrait only (≤477px)',mobileDown:'Mobile (≤767px)',tabletDown:'Tablet and mobile (≤991px)'}).map(([key,label])=>
+        '<option value="'+key+'" '+(row.screen===key?'selected':'')+'>'+label+'</option>').join('')+
+      '</select></label><p>Target the section itself, e.g. #hero or .fixed-photo. Keep the image, size, position and overlay in Bricks. Use Cover for a full-screen crop.</p>'+
+      '<p>Preview at a matching width. Avoid transforms or filters on the section and its parents: they can make the image scroll with the section.</p><hr>'+
+      button('fx-copy','Duplicate')+button('fx-remove','Delete','danger');
     const gradient=['mesh','bloom','waves','grainWaves','aurora'].includes(type);
     const isTile=['tiles','pulse','diamond','cubes'].includes(type);
     if(isTile){row.tileSize??=42;row.tileGap??=2;row.trailTime??=1.2;}
@@ -169,9 +184,7 @@ My background idea: `;
       '<button type="button" class="fx-tile" aria-pressed="'+(k===type)+'" data-act="fx-type-'+k+'"><span data-sample="'+k+'">'+(bg?'':k==='arrow'?'Try <i>→</i>':'Try me')+'</span>'+name+'</button>').join('')+'</div>';
     const grid=bg?tiles(fx.types[kind]):Object.entries(fx.groups).map(([group,presets])=>
       '<details class="fx-group" '+(presets[type]?'open':'')+'><summary>'+group+' · '+Object.keys(presets).length+'</summary>'+tiles(presets)+'</details>').join('');
-    let html=button('fx-back','‹ '+title())+'<h3>'+esc(fx.types[kind][type])+'</h3>'+
-      check('preview','Preview in canvas',preview)+check('published','Publish on Save')+
-      field('name','Name')+field('selector','Target selector')+button('fx-pick','Pick from canvas')+
+    let html=intro+
       '<h3>Effect</h3>'+grid+'<h3>Appearance</h3>';
     if(bg){
       if(gradient){

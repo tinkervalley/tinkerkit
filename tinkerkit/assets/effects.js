@@ -62,6 +62,7 @@
   }
 };
   const types={
+    sticky:{fixed:'Fixed background'},
     backgrounds:{mesh:'Mesh gradient',waves:'Silk waves',grainWaves:'Grain waves',bloom:'Colour bloom',aurora:'Aurora',dots:'Dot grid',drafting:'Drafting grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',rays:'Prism rays',beam:'Stage light',tiles:'Tile trail',pulse:'Pulse tiles',diamond:'Diamond tiles',cubes:'Rising cubes',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
     buttons:Object.assign({},...Object.values(groups))
   };
@@ -193,7 +194,7 @@ void main(){
   if (u_glow) color = mix(color, u_highlight, 0.4 * smoothstep(0.75, 1.0, wave));
   gl_FragColor = vec4(color, 1.0);
 }`;
-  const defaults=kind=>({kind,name:'',selector:'',published:false,screen:'all',effect:kind==='buttons'?'sweep':'mesh',
+  const defaults=kind=>kind==='sticky'?{kind,name:'',selector:'',published:false,screen:'mobileDown',effect:'fixed'}:({kind,name:'',selector:'',published:false,screen:'all',effect:kind==='buttons'?'sweep':'mesh',
     source:'',color:kind==='buttons'?'#b2f378':'#6048eb',accent:'#64edbe',base:'#171b25',text:'#ffffff',forceColor:false,
     opacity:1,speed:1,scale:1,strength:1,radius:180,duration:.5,fps:30,quality:1,blend:'normal',direction:'left',
     arrowSide:'after',arrowSize:'medium',hoverLabel:'',trigger:'pointer',texture:'generated',image:'',shader:example});
@@ -820,6 +821,30 @@ void main(){
     }
     resize();
   }
+  function stickyBackground(el,clean){
+    // Clip only the decorative layer: Bricks owns the section's pseudo-elements.
+    const node=layer(el,'fixed');
+    let frame;
+    function refresh(){
+      frame=null;
+      delete el.dataset.tkeFixed;
+      const image=getComputedStyle(el).backgroundImage;
+      node.style.setProperty('--tke-fixed-image',image);
+      if(image!=='none')el.dataset.tkeFixed='';
+    }
+    function schedule(){if(!frame)frame=requestAnimationFrame(refresh);}
+    const observer=new MutationObserver(schedule);
+    observer.observe(el,{attributes:true,attributeFilter:['class','style']});
+    window.addEventListener('resize',schedule);
+    refresh();
+    clean.push(()=>{
+      observer.disconnect();
+      window.removeEventListener('resize',schedule);
+      cancelAnimationFrame(frame);
+      delete el.dataset.tkeFixed;
+      node.remove();
+    });
+  }
   let dispose;
   function reset(){dispose?.();dispose=null;}
   function apply(rows,report=console.warn){
@@ -850,7 +875,9 @@ void main(){
         const clean=[];
         el.dataset.tkeHost=getComputedStyle(el).position;
         active.set(el,{rows:group,stop(){clean.reverse().forEach(fn=>fn());delete el.dataset.tkeHost;}});
+        if(group.some(r=>r.kind==='sticky'))stickyBackground(el,clean);
         for(const row of group){
+          if(row.kind==='sticky')continue;
           try{
             if(row.kind==='backgrounds')background(el,row,clean,report);
             else if(!el.dataset.tkeButton)button(el,row,clean);
