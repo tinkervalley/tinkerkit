@@ -12,8 +12,14 @@ trait Performance_Rewrites {
 			$out .= <<<RULES
 # BEGIN TinkerKit Cache
 <IfModule mod_headers.c>
-Header set X-TinkerKit-Cache "HIT" "expr=%{REQUEST_FILENAME} =~ m#/$root/cache/(?:[a-zA-Z0-9_-]+/)*index\.html$#"
+Header set X-TinkerKit-Cache "HIT" "expr=%{REQUEST_FILENAME} =~ m#/$root/cache/(?:[a-zA-Z0-9_-]+/)*index\.html(?:\.gz)?$#"
+Header set Content-Type "text/html; charset=UTF-8" "expr=%{REQUEST_FILENAME} =~ m#/$root/cache/(?:[a-zA-Z0-9_-]+/)*index\.html\.gz$#"
+Header set Content-Encoding "gzip" "expr=%{REQUEST_FILENAME} =~ m#/$root/cache/(?:[a-zA-Z0-9_-]+/)*index\.html\.gz$#"
+Header merge Vary "Accept-Encoding" "expr=%{REQUEST_FILENAME} =~ m#/$root/cache/(?:[a-zA-Z0-9_-]+/)*index\.html(?:\.gz)?$#"
 </IfModule>
+<FilesMatch "index\.html\.gz$">
+SetEnv no-gzip 1
+</FilesMatch>
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteRule ^wp-content/tinkerkit/cache(?:/|$) - [F,NC]
@@ -25,8 +31,14 @@ RewriteCond %{HTTP:Cookie} ^$
 RewriteCond %{HTTP:Authorization} ^$
 RewriteCond %{HTTP:X-TinkerKit-Warm} ^$
 RewriteCond %{DOCUMENT_ROOT}/{$root}/cache.enabled -f
-RewriteCond %{DOCUMENT_ROOT}/{$root}/cache/$1index.html -f
-RewriteRule ^((?:[a-zA-Z0-9_-]+/)*)$ {$root}/cache/$1index.html [END]
+RewriteRule ^((?:[a-zA-Z0-9_-]+/)*)$ - [E=TK_CACHE:/$1]
+RewriteCond %{ENV:TK_CACHE} ^/
+RewriteCond %{HTTP:Accept-Encoding} gzip [NC]
+RewriteCond %{DOCUMENT_ROOT}/{$root}/cache%{ENV:TK_CACHE}index.html.gz -f
+RewriteRule ^ {$root}/cache%{ENV:TK_CACHE}index.html.gz [END,E=no-gzip:1]
+RewriteCond %{ENV:TK_CACHE} ^/
+RewriteCond %{DOCUMENT_ROOT}/{$root}/cache%{ENV:TK_CACHE}index.html -f
+RewriteRule ^ {$root}/cache%{ENV:TK_CACHE}index.html [END]
 </IfModule>
 # END TinkerKit Cache
 

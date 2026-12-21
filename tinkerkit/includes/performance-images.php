@@ -116,10 +116,55 @@ trait Performance_Images {
 			$state['running'] = $ids && ( $state['id'] < (int) end( $ids ) || count( $ids ) > $s['batch'] );
 			$state['current'] = '';
 			$state['time'] = current_time( 'mysql' );
+			if ( empty( $state['running'] ) ) self::prune_images( $state );
 			update_option( 'tvkit_image_state', $state, false );
 			if ( $automatic && $state['running'] && ! wp_next_scheduled( 'tvkit_image_batch' ) )
 				wp_schedule_single_event( time()+30, 'tvkit_image_batch' );
 		} finally { fclose( $fh ); }
+	}
+
+	public static function convert_upload( $id ) {
+		$s = self::config();
+		if ( ! $s['images'] || empty( $s['upload'] ) ) return;
+		$lock = self::dir() . '/images.lock';
+		$fh = @fopen( $lock, 'c' );
+		if ( ! $fh || ! flock( $fh, LOCK_EX ) ) return;
+		try {
+			foreach ( self::image_paths( $id ) as $file=>$path ) {
+				foreach ( array( 'avif', 'webp' ) as $ext ) {
+					if ( empty( $s[$ext] ) ) continue;
+					if ( 'failed' === self::convert( $file, "$path.$ext", $ext, $reason ) ) error_log( 'TinkerKit: ' . $reason );
+				}
+			}
+		} finally { flock( $fh, LOCK_UN ); fclose( $fh ); }
+	}
+
+	private static function prune_images( &$state ) {
+		global $wpdb;
+		$base = self::dir() . '/images/';
+		if ( ! is_dir( $base ) || is_link( $base ) || is_link( self::dir() ) ) return;
+		$known = array();
+		$ids = $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type='attachment' AND post_status='inherit' AND post_mime_type IN ('image/jpeg','image/png')" );
+		foreach ( $ids as $id ) {
+			foreach ( self::image_paths( $id ) as $dest ) {
+				$rel = substr( $dest, strlen( $base ) );
+				$known[ $rel . '.avif' ] = true;
+				$known[ $rel . '.webp' ] = true;
+			}
+		}
+		$removed = 0;
+		$it = new \RecursiveDirectoryIterator( $base, \FilesystemIterator::SKIP_DOTS );
+		foreach ( new \RecursiveIteratorIterator( $it ) as $entry ) {
+			if ( $entry->isLink() || ! $entry->isFile() ) continue;
+			$path = $entry->getPathname();
+			if ( 0 !== strpos( $path, $base ) ) continue;
+			$rel = substr( $path, strlen( $base ) );
+			if ( ! preg_match( '/\.(?:avif|webp)$/iD', $rel ) || isset( $known[$rel] ) ) continue;
+			if ( @unlink( $path ) ) ++$removed;
+		}
+		$dirs = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $base, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
+		foreach ( $dirs as $entry ) if ( $entry->isDir() && ! $entry->isLink() ) @rmdir( $entry->getPathname() );
+		if ( $removed ) self::record( $state, 'skipped', 'Prune', $removed . ' converted file' . ( 1 === $removed ? '' : 's' ) . ' removed. Original is no longer in the Media Library.' );
 	}
 
 	public static function schedule_images() {

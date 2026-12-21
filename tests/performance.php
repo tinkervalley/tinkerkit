@@ -18,7 +18,7 @@ $s = P::config();
 test_tk( ! $s['cache'] && ! $s['images'] && ! $s['refresh'] );
 $s['cache'] = $s['images'] = true;
 $rules = P::rules( $s );
-test_tk( strpos( $rules, 'cache/$1index.html' ) !== false );
+test_tk( strpos( $rules, 'index.html.gz' ) !== false && strpos( $rules, 'TK_CACHE' ) !== false );
 test_tk( strpos( $rules, 'images/$1.avif' ) < strpos( $rules, 'images/$1.webp' ) );
 $custom = "# Custom\n# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n";
 $installed = P::merge_rules( $custom, $rules );
@@ -37,7 +37,7 @@ function wp_safe_remote_get() {
 }
 function is_wp_error( $v ) { return is_object( $v ) && method_exists( $v, 'get_error_message' ); }
 function wp_remote_retrieve_header( $r, $key ) { return $GLOBALS['headers'][$key] ?? ''; }
-function wp_remote_retrieve_body() { return '<html>Guest</html>'; }
+function wp_remote_retrieve_body() { return $GLOBALS['body'] ?? '<html>Guest</html>'; }
 function wp_remote_retrieve_response_code() { return $GLOBALS['code'] ?? 200; }
 function wp_cache_delete() {}
 function wp_mkdir_p( $dir ) { return is_dir( $dir ) || mkdir( $dir, 0755, true ); }
@@ -48,10 +48,11 @@ touch( $root . '/cache.enabled' );
 $url = home_url() . '/';
 test_tk( 'cached' === P::warm( $url ) );
 test_tk( file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
+test_tk( gzdecode( file_get_contents( P::page_file( $url ) . '.gz' ) ) === wp_remote_retrieve_body() );
 foreach ( array( 'set-cookie'=>'session=1', 'cache-control'=>'private', 'vary'=>'Cookie', 'x-tinkerkit-public'=>'' ) as $key=>$value ) {
 	$old = $headers;
 	$headers[$key] = $value;
-	test_tk( 'skipped' === P::warm( $url ) && ! is_file( P::page_file( $url ) ) );
+	test_tk( 'skipped' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
 	$headers = $old;
 }
 $options = array( 'cache'=>true );
@@ -72,6 +73,26 @@ test_tk( 1 === P::status( 'cache' )['pending'] && 0 === P::status( 'cache' )['fa
 P::cache_batch( 1 );
 test_tk( 0 === P::status( 'cache' )['pending'] && 1 === P::status( 'cache' )['failed'] );
 $timeout = false;
+$code = 200;
+wp_mkdir_p( WP_CONTENT_DIR . '/tinkerkit/images/2026' );
+file_put_contents( WP_CONTENT_DIR . '/tinkerkit/images/2026/photo.jpg.avif', 'avif' );
+file_put_contents( WP_CONTENT_DIR . '/tinkerkit/images/2026/photo.jpg.webp', 'webp' );
+$options = array( 'cache'=>true, 'images'=>true, 'embed'=>true, 'avif'=>true, 'webp'=>true );
+$body = '<html><head><link rel="preload" as="image" href="https://example.test/wp-content/uploads/2026/photo.jpg"></head><style>#a{background-image:url("https://example.test/wp-content/uploads/2026/photo.jpg")}#b{background-image:url("https://example.test/wp-content/uploads/2026/missing.jpg")}</style><body><img src="/wp-content/uploads/2026/photo.jpg" srcset="/wp-content/uploads/2026/photo.jpg 100w"></body></html>';
+test_tk( 'cached' === P::warm( $url ) );
+$stored = file_get_contents( P::page_file( $url ) );
+test_tk( false !== strpos( $stored, 'background-image:url("https://example.test/wp-content/uploads/2026/photo.jpg");background-image:image-set(' ) );
+test_tk( false !== strpos( $stored, 'url("https://example.test/wp-content/tinkerkit/images/2026/photo.jpg.avif") type("image/avif")' ) );
+test_tk( false !== strpos( $stored, 'url("https://example.test/wp-content/tinkerkit/images/2026/photo.jpg.webp") type("image/webp")' ) );
+test_tk( false !== strpos( $stored, 'missing.jpg")}' ) && false === strpos( $stored, 'missing.jpg.avif' ) );
+test_tk( false !== strpos( $stored, '<picture><source type="image/avif" srcset="/wp-content/tinkerkit/images/2026/photo.jpg.avif 100w"><source type="image/webp" srcset="/wp-content/tinkerkit/images/2026/photo.jpg.webp 100w"><img ' ) );
+test_tk( false !== strpos( $stored, 'href="https://example.test/wp-content/tinkerkit/images/2026/photo.jpg.avif" type="image/avif"' ) );
+test_tk( gzdecode( file_get_contents( P::page_file( $url ) . '.gz' ) ) === $stored );
+$options['embed'] = false;
+test_tk( 'cached' === P::warm( $url ) && file_get_contents( P::page_file( $url ) ) === $body );
+unset( $body );
+foreach ( array( 'avif', 'webp' ) as $ext ) unlink( WP_CONTENT_DIR . '/tinkerkit/images/2026/photo.jpg.' . $ext );
+$options = array( 'cache'=>true );
 function current_user_can() { return true; }
 function is_admin() { return false; }
 function is_preview() { return false; }
@@ -95,6 +116,7 @@ test_tk( is_file( P::page_file( $url ) ) );
 unlink( $root . '/worker.lock' );
 unlink( $root . '/queue.lock' );
 unlink( $root . '/cache/index.html' );
+unlink( $root . '/cache/index.html.gz' );
 unlink( $root . '/cache.enabled' );
 rmdir( $root . '/cache' );
 rmdir( $root );
@@ -146,11 +168,15 @@ $options = array( 'images'=>true );
 wp_mkdir_p( $root );
 wp_mkdir_p( WP_CONTENT_DIR . '/uploads/2026' );
 foreach ( P::image_paths( 1 ) as $file=>$dest ) file_put_contents( $file, 'source' );
+wp_mkdir_p( $root . '/images/2026' );
+file_put_contents( $root . '/images/2026/old.jpg.avif', 'old' );
 for ( $i = 1; $i <= 4; ++$i ) {
 	P::images( false, true );
 	test_tk( $i === $written['tvkit_image_state']['converted'] );
 	test_tk( ( $i < 4 ) === $written['tvkit_image_state']['running'] );
+	if ( 1 === $i ) test_tk( is_file( $root . '/images/2026/old.jpg.avif' ) );
 }
+test_tk( ! is_file( $root . '/images/2026/old.jpg.avif' ) );
 test_tk( 4 === $written['tvkit_image_state']['converted'] );
 test_tk( 1 === P::status( 'images' )['done'] && 4 === P::status( 'images' )['success'] );
 P::images( false );
@@ -160,6 +186,13 @@ P::remove_images( 1 );
 $written['tvkit_image_state'] = array( 'running'=>true,'current'=>'2026/photo.jpg.avif','id'=>0,'offset'=>0,'failed'=>0,'converted'=>0,'skipped'=>0 );
 P::images( false );
 test_tk( 1 === P::status( 'images' )['failed'] && 3 === P::status( 'images' )['success'] && ! P::status( 'images' )['running'] );
+P::remove_images( 1 );
+$options['upload'] = false;
+P::convert_upload( 1 );
+foreach ( P::image_paths( 1 ) as $dest ) test_tk( ! is_file( $dest . '.avif' ) );
+$options['upload'] = true;
+P::convert_upload( 1 );
+foreach ( P::image_paths( 1 ) as $dest ) test_tk( is_file( $dest . '.avif' ) && is_file( $dest . '.webp' ) );
 P::remove_images( 1 );
 foreach ( P::image_paths( 1 ) as $file=>$dest ) {
 	test_tk( ! file_exists( $dest . '.avif' ) && ! file_exists( $dest . '.webp' ) && 'source' === file_get_contents( $file ) );

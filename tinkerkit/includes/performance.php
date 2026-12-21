@@ -15,8 +15,8 @@ final class Performance {
 
 	public static function config() {
 		return get_option( self::OPTION, array() ) + array(
-			'cron'=>false, 'cache'=>false, 'hover'=>false, 'refresh'=>0, 'rules'=>array(), 'exclude'=>'',
-			'images'=>false, 'avif'=>true, 'webp'=>true, 'frequency'=>'manual', 'day'=>1, 'time'=>'02:00', 'batch'=>10,
+			'cron'=>false, 'cache'=>false, 'hover'=>false, 'refresh'=>0, 'rules'=>array(), 'exclude'=>'', 'origin'=>'',
+			'images'=>false, 'avif'=>true, 'webp'=>true, 'embed'=>false, 'upload'=>false, 'frequency'=>'manual', 'day'=>1, 'time'=>'02:00', 'batch'=>10,
 		);
 	}
 
@@ -54,7 +54,8 @@ final class Performance {
 			self::schedule_images();
 			self::images();
 		} );
-		add_action( 'delete_attachment', array( __CLASS__, 'remove_images' ) );
+		if ( $s['images'] && ! empty( $s['upload'] ) )
+			add_action( 'wp_update_attachment_metadata', array( __CLASS__, 'convert_upload' ), 10, 1 );
 		if ( $s['hover'] ) add_action( 'wp_enqueue_scripts', static function () use ( $s ) {
 			if ( is_user_logged_in() || is_preview() ) return;
 			wp_enqueue_script( 'tk-prefetch', plugins_url( 'assets/prefetch.js', PLUGIN_FILE ), array(), VERSION, true );
@@ -66,6 +67,7 @@ final class Performance {
 			wp_add_inline_script( 'tk-prefetch', 'window.tkExcludedPaths=' . wp_json_encode( $paths, JSON_HEX_TAG ) . ';', 'before' );
 		} );
 		if ( ! $s['cache'] ) return;
+		add_action( 'template_redirect', array( __CLASS__, 'begin_capture' ), 0 );
 		add_action( 'template_redirect', array( __CLASS__, 'mark_public' ), 999 );
 		add_action( 'pre_post_update', static function ( $id ) {
 			$post = get_post( $id );
@@ -76,16 +78,42 @@ final class Performance {
 			self::changed( 'deleted', $post->post_status, $post );
 		}, 10, 2 );
 		foreach ( array( 'update_option_' . LIBRARY, 'wp_update_nav_menu', 'switch_theme' ) as $hook )
-			add_action( $hook, static function () { self::target( array( 'action'=>'all' ) ); } );
+			add_action( $hook, static function () {
+				try { self::purge(); }
+				catch ( \RuntimeException $e ) { error_log( 'TinkerKit: ' . $e->getMessage() ); }
+			} );
+	}
+
+	private static function next_clock( $r ) {
+		$now = current_datetime();
+		$parts = explode( ':', $r['time'] ?? '02:00' );
+		$next = $now->setTime( (int) $parts[0], (int) ( $parts[1] ?? 0 ) );
+		if ( $next <= $now ) $next = $next->modify( '+1 day' );
+		if ( 'weekly' === $r['event'] )
+			while ( (int) $next->format( 'w' ) !== (int) $r['day'] ) $next = $next->modify( '+1 day' );
+		return $next->getTimestamp();
+	}
+
+	private static function schedule_rule( $i, $r ) {
+		if ( 'interval' === ( $r['event'] ?? '' ) && ! empty( $r['minutes'] ) )
+			wp_schedule_single_event( time() + 60 * $r['minutes'], 'tvkit_refresh', array( $i ) );
+		elseif ( in_array( $r['event'] ?? '', array( 'daily', 'weekly' ), true ) )
+			wp_schedule_single_event( self::next_clock( $r ), 'tvkit_refresh', array( $i ) );
 	}
 
 	public static function refresh( $key ) {
 		$s = self::config();
 		if ( ! $s['cache'] ) return;
-		$r = 'site' === $key ? array( 'action'=>'all', 'minutes'=>$s['refresh'] ) : ( $s['rules'][$key] ?? null );
-		if ( ! $r || empty( $r['minutes'] ) ) return;
+		if ( 'site' === $key ) {
+			if ( empty( $s['refresh'] ) ) return;
+			self::target( array( 'action'=>'all' ) );
+			wp_schedule_single_event( time() + 60 * $s['refresh'], 'tvkit_refresh', array( 'site' ) );
+			return;
+		}
+		$r = $s['rules'][$key] ?? null;
+		if ( ! $r || ( 'interval' === $r['event'] && empty( $r['minutes'] ) ) ) return;
 		self::target( $r );
-		wp_schedule_single_event( time()+60*$r['minutes'], 'tvkit_refresh', array( $key ) );
+		self::schedule_rule( $key, $r );
 	}
 
 	private static function clear_jobs( $tab ) {
@@ -125,23 +153,30 @@ final class Performance {
 		if ( 'cache' === $tab ) {
 			$s['hover'] = ! empty( $p['hover'] );
 			$s['exclude'] = sanitize_textarea_field( $p['exclude'] ?? '' );
+			$s['origin'] = trim( sanitize_text_field( $p['origin'] ?? '' ) );
+			if ( '' !== $s['origin'] && ! filter_var( $s['origin'], FILTER_VALIDATE_IP ) ) throw new \RuntimeException( 'Enter a valid origin IP address, or leave it blank.' );
 			$s['refresh'] = empty( $p['refresh'] ) ? 0 : max( 5, absint( $p['refresh'] ) );
 			$s['rules'] = array();
 			$types = self::types();
 			foreach ( (array) ( $p['rules'] ?? array() ) as $row ) {
 				$r = array_map( 'sanitize_key', array_intersect_key( $row, array_flip( array( 'event','source','action','type' ) ) ) );
-				if ( ! in_array( $r['event'], array( 'interval','change','add','update','delete' ), true ) ||
-					! in_array( $r['action'], array( 'changed','page','type','archive','all' ), true ) ||
+				if ( ! in_array( $r['event'], array( 'interval','daily','weekly','change','add','update','delete' ), true ) ||
+					! in_array( $r['action'], array( 'changed','page','type','archive','all','missing' ), true ) ||
 					! isset( $types[$r['source']], $types[$r['type']] ) ) throw new \RuntimeException( 'Check the rule selections.' );
-				$r['minutes'] = max( 5, absint( $row['minutes'] ) );
-				$r['page'] = absint( $row['page'] );
+				$r['minutes'] = max( 5, absint( $row['minutes'] ?? 0 ) );
+				$r['page'] = absint( $row['page'] ?? 0 );
+				$r['day'] = min( 6, absint( $row['day'] ?? 1 ) );
+				$r['time'] = preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/D', $row['time'] ?? '' ) ? $row['time'] : '02:00';
 				if ( 'page' === $r['action'] && ! $r['page'] ) throw new \RuntimeException( 'Choose a page for each page rule.' );
-				if ( 'changed' === $r['action'] && in_array( $r['event'], array( 'interval','delete' ), true ) ) throw new \RuntimeException( 'Choose an existing target for deletion and interval triggers.' );
+				if ( 'changed' === $r['action'] && in_array( $r['event'], array( 'interval','daily','weekly','delete' ), true ) ) throw new \RuntimeException( 'Choose an existing target for deletion and scheduled triggers.' );
 				if ( 'archive' === $r['action'] && ! self::archive_url( $r['type'] ) ) throw new \RuntimeException( 'This post type has no archive.' );
 				$s['rules'][] = $r;
 			}
 		} else {
+			$embed_was = ! empty( $s['embed'] );
 			foreach ( array( 'webp','avif' ) as $ext ) $s[$ext] = ! empty( $p[$ext] );
+			$s['embed'] = ! empty( $p['embed'] );
+			$s['upload'] = ! empty( $p['upload'] );
 			if ( $s['images'] && ! $s['webp'] && ! $s['avif'] ) throw new \RuntimeException( 'Select an image format.' );
 			$s['frequency'] = in_array( $p['frequency'], array( 'daily','weekly' ), true ) ? $p['frequency'] : 'manual';
 			$s['day'] = min( 6, absint( $p['day'] ) );
@@ -169,11 +204,11 @@ final class Performance {
 		if ( 'images' === $tab ) {
 			delete_option( 'tvkit_image_state' );
 			self::schedule_images();
+			if ( $embed_was !== $s['embed'] && ! empty( $s['cache'] ) ) self::purge();
 		} elseif ( $s['cache'] ) {
 			self::target( array( 'action'=>'all' ) );
 			if ( $s['refresh'] ) wp_schedule_single_event( time()+60*$s['refresh'], 'tvkit_refresh', array( 'site' ) );
-			foreach ( $s['rules'] as $i=>$r ) if ( 'interval' === $r['event'] )
-				wp_schedule_single_event( time()+60*$r['minutes'], 'tvkit_refresh', array( $i ) );
+			foreach ( $s['rules'] as $i=>$r ) self::schedule_rule( $i, $r );
 		}
 	}
 

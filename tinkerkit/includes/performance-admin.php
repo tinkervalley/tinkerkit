@@ -69,10 +69,14 @@ if ( 'cron' === $tab ) :
 	<?php if ( 'cache' === $tab ) : ?>
 	<h2>Page cache</h2>
 	<?php $check( 'cache', 'Preload public pages and serve HTML from disk' ); ?>
-	<p><code>wp-content/tinkerkit/cache/</code> · Saving rebuilds the cache from the homepage, published public posts, pages and their post-type archives. The changed post, home and archive refresh automatically. Trashing or unpublishing removes the old file.</p>
+	<p><code>wp-content/tinkerkit/cache/</code> · Saving or unpublishing a public post removes that URL's file only. The next cookieless visit is rendered by PHP and stored, so the visit after that is served from disk. Home and archives stay cached until a rule includes them. Saving a menu, switching the theme, or saving the GSAP library clears every cached page.</p>
+	<p>Preload runs from the rules below, Refresh all, Run Now and the toolbar. A failed preload leaves the current file in place. Daily and weekly times use <?php echo esc_html( wp_timezone_string() ); ?> and need the host WP-Cron task. Each page is stored as HTML and gzip; browsers that accept gzip receive the compressed file.</p>
 	<p>For public, identical HTML only. Exclude member areas, nonce-based forms, location-dependent content and custom checkout routes. Avoid other full-page caches. Requests with cookies, query strings or authorization bypass the cache.</p>
 	<label>Excluded path prefixes (one per line, e.g. /members/)<br><textarea name="exclude" rows="3" class="regular-text"><?php echo esc_textarea( $s['exclude'] ); ?></textarea></label>
-	<p><label>Refresh all every <input type="number" class="small-text" name="refresh" min="0" value="<?php echo (int) $s['refresh']; ?>"> minutes</label> · 0 = no expiration. Minimum 5 minutes. Existing HTML stays live during scheduled refresh.</p>
+	<?php $detected = self::detect_origin_ip(); ?>
+	<p><label>Origin IP <input name="origin" class="regular-text code" value="<?php echo esc_attr( $s['origin'] ?? '' ); ?>" placeholder="<?php echo esc_attr( $detected ?: 'auto' ); ?>"></label><br>
+	Preload requests <?php echo esc_html( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ); ?> and connects to this address instead of Cloudflare. Certificate checks are skipped for that connection. Leave blank to use the detected server address<?php echo $detected ? ', currently ' . esc_html( $detected ) : ''; ?>.</p>
+	<p><label>Refresh all every <input type="number" class="small-text" name="refresh" min="0" value="<?php echo (int) $s['refresh']; ?>"> minutes</label> · 0 = off. Minimum 5 minutes. This preloads the whole site. A rejected response keeps the existing file.</p>
 	<?php $check( 'hover', 'Prefetch public internal links on hover, even without disk caching' ); ?>
 	<h3>Additional preload rules</h3>
 	<p>Each row adds one action. Combine rows for multiple actions. The changed post is unavailable after deletion or on a timer.</p>
@@ -83,11 +87,15 @@ if ( 'cron' === $tab ) :
 	$rule = static function ( $i, $r ) use ( $select, $types, $pages ) {
 		$n = "rules[$i]";
 		echo '<tr><td>';
-		$select( $n.'[event]', array( 'change'=>'Any change','add'=>'Published','update'=>'Updated','delete'=>'Deleted / unpublished','interval'=>'Interval' ), $r['event'] ?? 'change', 'Trigger' );
+		$select( $n.'[event]', array( 'change'=>'Any change','add'=>'Published','update'=>'Updated','delete'=>'Deleted / unpublished','interval'=>'Interval','daily'=>'Daily','weekly'=>'Weekly' ), $r['event'] ?? 'change', 'Trigger' );
 		echo '</td><td><span data-source>';
 		$select( $n.'[source]', $types, $r['source'] ?? 'post', 'Trigger post type' );
-		echo '</span><label data-minutes><input class="small-text" type="number" min="5" name="'.$n.'[minutes]" value="'.(int) ( $r['minutes'] ?? 60 ).'"> min</label></td><td>';
-		$select( $n.'[action]', array( 'changed'=>'Changed post','type'=>'All in type + archive','archive'=>'Archive','page'=>'Specific page','all'=>'Entire site' ), $r['action'] ?? 'type', 'Action' );
+		echo '</span><label data-minutes><input class="small-text" type="number" min="5" name="'.$n.'[minutes]" value="'.(int) ( $r['minutes'] ?? 60 ).'"> min</label>';
+		echo '<label data-clock><input type="time" name="'.$n.'[time]" value="'.esc_attr( $r['time'] ?? '02:00' ).'"></label> ';
+		echo '<span data-day>';
+		$select( $n.'[day]', array( 'Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday' ), $r['day'] ?? 1, 'Weekday' );
+		echo '</span></td><td>';
+		$select( $n.'[action]', array( 'changed'=>'Changed post','type'=>'All in type + archive','archive'=>'Archive','page'=>'Specific page','all'=>'Entire site','missing'=>'Uncached pages' ), $r['action'] ?? 'type', 'Action' );
 		echo '</td><td><span data-type>';
 		$select( $n.'[type]', $types, $r['type'] ?? 'post', 'Target post type' );
 		echo '</span><span data-page>';
@@ -95,7 +103,7 @@ if ( 'cron' === $tab ) :
 		echo '</span></td><td><button type="button" class="button-link-delete">Remove</button></td></tr>';
 	};
 	?>
-	<div style="overflow:auto"><table class="widefat striped"><thead><tr><th>Trigger</th><th>Source / interval</th><th>Preload</th><th>Target</th><th></th></tr></thead>
+	<div style="overflow:auto"><table class="widefat striped"><thead><tr><th>Trigger</th><th>Source / schedule</th><th>Preload</th><th>Target</th><th></th></tr></thead>
 	<tbody id="tk-rules"><?php foreach ( $s['rules'] as $i=>$r ) $rule( $i, $r ); ?></tbody></table></div>
 	<template id="tk-template"><?php $rule( 'NEW', array() ); ?></template>
 	<p><button type="button" id="tk-add" class="button">+ Add rule</button></p>
@@ -104,9 +112,12 @@ if ( 'cron' === $tab ) :
 		const body=document.getElementById('tk-rules');
 		let index=body.rows.length;
 		function sync(tr){
-			const [event,,action]=tr.querySelectorAll('select');
-			tr.querySelector('[data-source]').hidden=event.value==='interval';
+			const event=tr.querySelector('select[name$="[event]"]'),action=tr.querySelector('select[name$="[action]"]');
+			const scheduled=['interval','daily','weekly'].includes(event.value);
+			tr.querySelector('[data-source]').hidden=scheduled;
 			tr.querySelector('[data-minutes]').hidden=event.value!=='interval';
+			tr.querySelector('[data-clock]').hidden=!['daily','weekly'].includes(event.value);
+			tr.querySelector('[data-day]').hidden=event.value!=='weekly';
 			tr.querySelector('[data-type]').hidden=!['type','archive'].includes(action.value);
 			tr.querySelector('[data-page]').hidden=action.value!=='page';
 		}
@@ -124,6 +135,9 @@ if ( 'cron' === $tab ) :
 	<h2>Image conversion</h2>
 	<?php $check( 'images', 'Enable conversion and serve optimized images' ); ?>
 	<p>Scans Media Library JPEG and PNG files including generated sizes. Originals are kept. Apache looks in <code>wp-content/tinkerkit/images/</code> for AVIF, then WebP, then falls back to the original.</p>
+	<?php $check( 'embed', 'Write converted image URLs into cached HTML' ); ?>
+	<p>The Apache rules stay in place. Cached pages also name the AVIF or WebP file for CSS backgrounds, image tags and preloads when that file exists. Browsers that do not understand <code>image-set()</code> keep the original URL. Turning this on or off clears the page cache.</p>
+	<?php $check( 'upload', 'Convert JPEG and PNG files when they are uploaded' ); ?>
 	<h3>Host capabilities</h3>
 	<?php
 	$gd = function_exists( 'gd_info' ) ? gd_info() : array();
@@ -138,6 +152,7 @@ if ( 'cron' === $tab ) :
 	Weekly day <?php $select( 'day', array( 'Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday' ), $s['day'], 'Day' ); ?>
 	<input type="time" name="time" required value="<?php echo esc_attr( $s['time'] ); ?>"> <?php echo esc_html( wp_timezone_string() ); ?></p>
 	<p><label>Conversions per batch <input type="number" name="batch" min="1" max="50" value="<?php echo (int) $s['batch']; ?>"></label> · Scheduled scans continue automatically. Manual runs resume one batch at a time. Saving restarts the scan.</p>
+	<p>A finished scan removes converted files whose JPEG or PNG is no longer in the Media Library. Deleting an attachment leaves those files in place until the next finished scan.</p>
 	<?php endif; ?>
 <?php endif; ?>
 <?php submit_button( 'Save settings' ); ?>

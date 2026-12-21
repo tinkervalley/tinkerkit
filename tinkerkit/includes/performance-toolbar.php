@@ -50,7 +50,7 @@ trait Performance_Toolbar {
 				if ( ! $lock || ! flock( $lock, LOCK_EX | LOCK_NB ) ) throw new \RuntimeException( 'Preloading in progress. Try again after the batch finishes.' );
 				try {
 					if ( $site ) self::purge();
-					elseif ( is_file( $file ) && ! unlink( $file ) ) throw new \RuntimeException( 'Cannot remove the cached page.' );
+					elseif ( ! self::delete_cache_file( $file ) ) throw new \RuntimeException( 'Cannot remove the cached page.' );
 					self::cache_update( static function ( &$state ) use ( $site, $url ) {
 						if ( $site ) $state = array();
 						else {
@@ -73,10 +73,10 @@ trait Performance_Toolbar {
 		if ( ! current_user_can( 'manage_options' ) || is_multisite() || wp_doing_ajax() ) return;
 		$s = self::config();
 		if ( ! $s['cache'] && ! $s['images'] ) return;
-		if ( '1' === get_option( 'tvkit_header_rules' ) ) return;
+		if ( '2' === get_option( 'tvkit_header_rules' ) ) return;
 		try {
 			self::install_rules( $s );
-			update_option( 'tvkit_header_rules', '1', false );
+			update_option( 'tvkit_header_rules', '2', false );
 		} catch ( \RuntimeException $e ) {
 			add_action( 'admin_notices', static function () use ( $e ) {
 				echo '<div class="notice notice-warning"><p>TinkerKit response headers: ' . esc_html( $e->getMessage() ) . '</p></div>';

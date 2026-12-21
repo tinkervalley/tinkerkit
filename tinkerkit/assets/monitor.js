@@ -85,7 +85,7 @@
     if(polling||document.hidden||(busy&&!cache))return;
     polling=true;
     try{await request('status');if(!busy&&!runError)$('#tk-error').hidden=true;}
-    catch(e){if(!runError)error(e);}
+    catch(e){if(!runError){error(e);if(!data)$('#tk-state').textContent='Unavailable';}}
     finally{polling=false;}
   }
   async function run(op){
