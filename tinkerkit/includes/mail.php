@@ -168,7 +168,7 @@ final class Mail {
 		);
 		$notice = isset( $_GET['mail_notice'] ) && is_string( $_GET['mail_notice'] ) ? sanitize_key( $_GET['mail_notice'] ) : '';
 		?>
-		<hr><h2 id="tk-mail">Site-wide SMTP · <?php echo $s['enabled'] ? 'Enabled' : 'Disabled'; ?></h2>
+		<div class="tk-heading"><span>SMTP / Delivery</span><h2 id="tk-mail">Site-wide SMTP <small><?php echo $s['enabled'] ? 'Enabled' : 'Disabled'; ?></small></h2></div>
 		<?php if ( isset( $notices[$notice] ) ) : ?>
 			<div class="notice inline <?php echo in_array( $notice, array('saved','sent','disabled','cleared'), true ) ? 'notice-success' : 'notice-error'; ?>"><p><?php echo esc_html( $notices[$notice] ); ?></p></div>
 		<?php endif; ?>
@@ -213,13 +213,13 @@ final class Mail {
 		</form>
 		<h3>Recent mail</h3>
 		<p>Accepted means the mailer reported success, not confirmed inbox delivery.</p>
-		<table class="widefat striped"><thead><tr><th>Site time</th><th>To</th><th>Subject</th><th>Status</th></tr></thead><tbody>
+		<div class="tk-history"><table class="widefat striped"><thead><tr><th>Site time</th><th>To</th><th>Subject</th><th>Status</th></tr></thead><tbody>
 		<?php $log = get_option( self::LOG, array() ); ?>
 		<?php if ( ! $log ) echo '<tr><td colspan="4">No recent messages.</td></tr>'; ?>
 		<?php foreach ( $log as $row ) : ?>
 			<tr><td><?php echo esc_html( wp_date( 'Y-m-d H:i:s', $row['time'] ) ); ?></td><td><?php echo esc_html( $row['to'] ); ?></td><td><?php echo esc_html( $row['subject'] ); ?></td><td><?php echo esc_html( $row['status'] ); ?></td></tr>
 		<?php endforeach; ?>
-		</tbody></table>
+		</tbody></table></div>
 		<?php if ( $log ) { self::start( 'clear' ); submit_button( 'Clear mail history', 'secondary' ); echo '</form>'; }
 	}
 }

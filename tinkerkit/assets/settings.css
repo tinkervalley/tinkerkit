@@ -1,0 +1,51 @@
+.tk-admin{--tk-ink:#182227;--tk-panel:#243238;--tk-line:#dae2e5;--tk-lime:#bcf77c;--tk-muted:#55666e;--tk-pad:clamp(16px,3vw,30px)}
+.wrap.tk-admin{max-width:1182px;margin-top:24px;color:var(--tk-ink);font-size:14px}
+.tk-admin .tk-brand,.tk-admin .tk-brand h1,.tk-admin .tk-nav{display:flex;align-items:center;gap:10px}
+.tk-admin .tk-brand{justify-content:space-between;flex-wrap:wrap}
+.tk-admin .tk-brand h1{font-weight:680;font-size:24px;padding:0;letter-spacing:-.7px;color:var(--tk-ink)}
+.tk-brand svg{color:#a6eb5c;background:#182227;border-radius:8px}
+.tk-brand span{font-size:12px;color:var(--tk-muted);font-variant-numeric:tabular-nums}
+.tk-admin .tk-nav{margin:18px 0 0;border-bottom:1px solid #c8d2d6;gap:clamp(12px,3vw,30px);overflow-x:auto}
+.tk-nav a{color:var(--tk-muted);padding:10px 2px 12px;border-bottom:3px solid transparent;text-decoration:none;font-weight:580;white-space:nowrap}
+.tk-nav a[aria-current],.tk-nav a:hover{color:var(--tk-ink);border-color:var(--tk-ink)}
+.tk-nav a:focus-visible{outline:2px solid #357205;outline-offset:-3px}
+.tk-admin .tk-config{background:#fff;box-sizing:border-box;max-width:none;border:1px solid var(--tk-line);border-radius:12px;padding:0 var(--tk-pad) 18px;margin-top:20px;box-shadow:0 2px 5px #15253006}
+.tk-admin .tk-heading{margin:0 calc(-1 * var(--tk-pad)) 20px;padding:var(--tk-pad);background:var(--tk-ink);border-radius:11px 11px 0 0}
+.tk-admin .tk-heading span{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:600;color:var(--tk-lime)}
+.tk-admin .tk-heading h2{margin:7px 0 0;color:#fff;font-size:24px;line-height:1.35}
+.tk-heading small{display:inline-block;vertical-align:middle;background:#304147;border-radius:20px;padding:4px 10px;font-size:12px;color:#cee0e6}
+.tk-config :is(h2,h3){line-height:1.3;color:var(--tk-ink)}
+.tk-admin .tk-config h3{margin:24px 0 14px;border-top:1px solid var(--tk-line);padding-top:20px;font-size:16px}
+.tk-config p,.tk-config .description{font-size:14px;color:var(--tk-muted);line-height:1.6}
+.tk-config label,.tk-config legend{color:var(--tk-ink);font-weight:550}
+.tk-config code{background:#edf2f3;color:#21373e;border-radius:4px;overflow-wrap:anywhere}
+.tk-config .form-table .description{display:block;font-size:13px;margin-top:6px}
+.tk-config .form-table input[type=checkbox]+.description{display:inline}
+.tk-config .form-table :is(th,td){vertical-align:top;padding-block:12px}
+.tk-config .form-table th{padding-top:19px}
+.tk-config :is(input:not([type=checkbox],[type=submit],[type=hidden]),textarea,select),.tk-activity select{border:1px solid #acbcc2;border-radius:6px;box-shadow:none;color:#182227;padding-block:3px;max-width:100%}
+.tk-config textarea{padding:10px}
+.tk-config input[readonly]{background:#edf2f3;padding:7px 12px}
+.tk-config :is(input,select,textarea):focus{outline:2px solid #518128;outline-offset:2px;box-shadow:none}
+.tk-admin .button{background:#fff;color:var(--tk-ink);border:1px solid #9eafb5;box-shadow:none;min-height:34px;padding:2px 14px;font-weight:600;border-radius:6px}
+.tk-admin .button-primary{background:var(--tk-lime);border-color:#9dd758;color:#17200f;text-shadow:none}
+.tk-admin .button:hover{color:white;background:var(--tk-panel);border-color:var(--tk-panel)}
+.tk-admin .submit{margin:20px 0 0;padding:12px 0 4px}
+.tk-config .button-primary{padding:5px 18px}
+.tk-config .widefat{border:1px solid var(--tk-line);border-radius:7px;box-shadow:none;overflow:hidden}
+.tk-config .widefat th{background:#edf2f3;font-weight:600}
+.tk-config .widefat :is(td,th){padding:12px;vertical-align:middle}
+.tk-history{overflow:auto}
+.tk-history td{overflow-wrap:anywhere;min-width:100px}
+.tk-roles>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px;margin-top:10px}
+.tk-roles>div p{margin:0}
+.tk-roles label{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px solid var(--tk-line);border-radius:8px;overflow-wrap:anywhere}
+.tk-roles label:has(:checked){background:var(--tk-panel);color:white;border-color:var(--tk-panel)}
+.tk-config input[type=checkbox]{border-radius:4px;box-shadow:none}
+.tk-roles input[type=checkbox]{margin:0;flex-shrink:0}
+.tk-config input[type=checkbox]:checked{background:var(--tk-lime);border-color:#85ba46}
+.tk-config input[type=checkbox]:checked:before{filter:brightness(.3)}
+@media(max-width:782px){.tk-config .form-table td{padding-top:0}.tk-config .form-table th{padding-bottom:5px}.tk-config .button{margin-top:6px}.tk-brand span{font-size:11px}.tk-config .widefat select{min-width:130px}}
+.tk-admin .tk-roles{padding:0;margin:20px 0;border:0;min-width:0}
+.tk-admin .tk-brand h1{margin:0}
+.tk-admin .tk-heading h2{margin-bottom:0}

@@ -3,6 +3,9 @@
   flex-flow:row nowrap!important;
   justify-content:flex-start!important;
   overflow-x:auto!important;
+  /* Translated cards can extend the scrollable area during a GSAP entrance. */
+  overflow-y:hidden!important;
+  overscroll-behavior-y:auto;
   overscroll-behavior-x:contain;
   scroll-snap-type:none!important;
   scroll-padding-inline:var(--tk-start) var(--tk-end)!important;

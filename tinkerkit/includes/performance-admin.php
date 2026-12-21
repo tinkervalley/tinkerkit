@@ -53,7 +53,7 @@ if ( 'cron' === $tab ) :
 	$pos = strpos( $file, '/httpdocs/' );
 	$script = false === $pos ? $file : substr( $file, $pos+1 );
 	?>
-	<h2>Scheduled tasks</h2>
+	<div class="tk-heading"><span>WP-Cron / Automation</span><h2>Scheduled tasks</h2></div>
 	<p>Configure your host first. Run the task once and confirm it succeeds before disabling visitor-triggered cron. Cached visits bypass WordPress entirely.</p>
 	<h3>Plesk → Scheduled Tasks → Run a PHP script</h3>
 	<p>Script path <input readonly onclick="this.select()" class="large-text code" value="<?php echo esc_attr( $script ); ?>"></p>
