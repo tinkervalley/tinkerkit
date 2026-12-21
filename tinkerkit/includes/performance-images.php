@@ -54,7 +54,7 @@ trait Performance_Images {
 		} finally { if ( is_file( $tmp ) ) unlink( $tmp ); }
 	}
 
-	public static function images( $automatic = true ) {
+	public static function images( $automatic = true, $interactive = false ) {
 		global $wpdb;
 		$s = self::config();
 		if ( ! $s['images'] ) return;
@@ -68,6 +68,7 @@ trait Performance_Images {
 			$start = microtime( true );
 			$state['running'] = true;
 			$left = $s['batch'];
+			$encoded = false;
 			$ids = $wpdb->get_col( $wpdb->prepare(
 				"SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type='attachment' AND post_status='inherit' AND post_mime_type IN ('image/jpeg','image/png') ORDER BY ID LIMIT %d",
 				$state['id'], $left+1 ) );
@@ -78,11 +79,14 @@ trait Performance_Images {
 				}
 				if ( ! $tasks ) self::record( $state, 'skipped', 'Attachment #' . $id, 'No supported local upload path' );
 				for ( $i = $state['offset']; $i < count( $tasks ); $i++ ) {
-					if ( $left <= 0 || microtime( true ) - $start > 15 ) break 2;
+					// Run Now streams results. Release PHP memory after each encoder call,
+					// but let already-current files advance without one HTTP request apiece.
+					if ( $left <= 0 || ( $interactive && $encoded ) || microtime( true ) - $start > ( $interactive ? 4 : 15 ) ) break 2;
 					list( $file, $dest, $ext ) = $tasks[$i];
 					$state['current'] = substr( $dest, strlen( self::dir() . '/images/' ) );
 					update_option( 'tvkit_image_state', $state, false );
 					$result = self::convert( $file, $dest, $ext, $reason );
+					$encoded = 'skipped' !== $result;
 					self::record( $state, $result, $state['current'], $reason );
 					$state['offset'] = $i+1;
 					$left--;

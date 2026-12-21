@@ -32,7 +32,7 @@
     $('[data-op=start]').textContent=busy?'Running…':'Run Now';
     if(!data)return;
     const d=data;
-    const active=busy||!!d.current;
+    const active=busy||(!runError&&!!d.current);
     const state=!d.enabled?'Off':active?'Running':d.running?(d.next?'Queued':'Paused'):d.time?'Complete':'Ready';
     $('#tk-state').textContent=state;
     root.dataset.active=String(active);
@@ -46,7 +46,7 @@
     $('#tk-percent').textContent=percent+'%';
     $('#tk-progress').textContent=fmt(d.done)+' of '+fmt(d.total)+(cache?' pages processed':' images scanned');
     $('#tk-current').textContent=!d.enabled?'Enable this feature and save settings below.':
-      d.current?'Processing '+d.current:busy?'Processing batch…':d.time?'Last result: '+d.time:'Waiting for first run';
+      d.current?(runError?'Last active: ':'Processing ')+d.current:busy?'Processing batch…':d.time?'Last result: '+d.time:'Waiting for first run';
     $('#tk-next').textContent=d.next?'Next cron: '+d.next:'';
     log();
   }
@@ -54,8 +54,22 @@
     const id=++sequence;
     const body=new URLSearchParams({action:'tvkit_monitor',nonce:tvkitMonitor.nonce,tab,op});
     const response=await fetch(window.ajaxurl,{method:'POST',credentials:'same-origin',body});
-    const result=await response.json();
-    if(!result.success)throw Error(typeof result.data==='string'?result.data:'Refresh this page and try again.');
+    const text=await response.text();
+    const prefix=(op==='status'?'Status check':cache?'Preload':'Image conversion')+' (HTTP '+response.status+'): ';
+    let result;
+    try{result=JSON.parse(text);}catch{
+      const html=/^\s*</.test(text);
+      const login=/wp-login\.php|id=["']loginform/i.test(text);
+      const hint=login?'Sign in again and refresh this page.':
+        response.status===429?'Server rate limit reached. Wait before resuming.':
+        [502,503,504,524].includes(response.status)?'The server was unavailable or timed out.':
+        response.status===403?'Access denied. Check the host’s request filters.':
+        'Check the PHP and web server error logs for this request.';
+      const err=Error(prefix+(html?'HTML returned instead of JSON. ':text?'Invalid response. ':'Empty response. ')+hint);
+      err.transient=!login&&[502,503,504,524].includes(response.status);
+      throw err;
+    }
+    if(!response.ok||!result?.success)throw Error(prefix+(typeof result?.data==='string'?result.data:'Refresh this page and check your login.'));
     if(id>rendered){
       rendered=id;
       data=result.data;
@@ -68,10 +82,10 @@
     $('#tk-error').textContent='Could not update the monitor. '+e.message;
   }
   async function poll(){
-    if(polling||document.hidden)return;
+    if(polling||document.hidden||(busy&&!cache))return;
     polling=true;
     try{await request('status');if(!busy&&!runError)$('#tk-error').hidden=true;}
-    catch(e){error(e);}
+    catch(e){if(!runError)error(e);}
     finally{polling=false;}
   }
   async function run(op){
@@ -81,12 +95,31 @@
     $('#tk-error').hidden=true;
     draw();
     try{
-      let snapshot=await request(op);
+      const advance=async action=>{
+        try{return await request(action);}
+        catch(e){
+          if(cache||op==='batch'||!e.transient)throw e;
+          // The server may have committed even though its response was lost.
+          // Reconcile before continuing. Never replay a start or failed encode.
+          $('#tk-current').textContent='Checking saved progress…';
+          await new Promise(resolve=>setTimeout(resolve,2500));
+          const before=data;
+          const saved=await request('status');
+          if(saved.current||!saved.time||
+            (saved.time===before.time&&saved.done===before.done&&saved.success===before.success&&saved.skipped===before.skipped&&saved.failed===before.failed))throw e;
+          return saved;
+        }
+      };
+      let snapshot=await advance(op);
       while(op!=='batch'&&snapshot.enabled&&snapshot.running){
-        await new Promise(resolve=>setTimeout(resolve,snapshot.current?900:200));
-        snapshot=await request('step');
+        await new Promise(resolve=>setTimeout(resolve,snapshot.current?1000:cache?200:600));
+        snapshot=await advance('step');
       }
-    }catch(e){runError=true;error(e);}
+    }catch(e){
+      runError=true;
+      error(e);
+      try{await request('status');}catch{/* Keep the original diagnostic visible. */}
+    }
     finally{busy=false;draw();}
   }
   buttons.forEach(b=>b.addEventListener('click',()=>run(b.dataset.op)));

@@ -114,7 +114,11 @@ $options = array( 'images'=>true );
 wp_mkdir_p( $root );
 wp_mkdir_p( WP_CONTENT_DIR . '/uploads/2026' );
 foreach ( P::image_paths( 1 ) as $file=>$dest ) file_put_contents( $file, 'source' );
-P::images( false );
+for ( $i = 1; $i <= 4; ++$i ) {
+	P::images( false, true );
+	test_tk( $i === $written['tvkit_image_state']['converted'] );
+	test_tk( ( $i < 4 ) === $written['tvkit_image_state']['running'] );
+}
 test_tk( 4 === $written['tvkit_image_state']['converted'] );
 test_tk( 1 === P::status( 'images' )['done'] && 4 === P::status( 'images' )['success'] );
 P::images( false );

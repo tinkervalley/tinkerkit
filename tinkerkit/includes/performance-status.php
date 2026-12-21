@@ -52,7 +52,7 @@ trait Performance_Status {
 
 	public static function ajax() {
 		if ( ! current_user_can( 'manage_options' ) || is_multisite() ) wp_send_json_error( 'Access denied.', 403 );
-		check_ajax_referer( 'tvkit_monitor', 'nonce' );
+		if ( ! check_ajax_referer( 'tvkit_monitor', 'nonce', false ) ) wp_send_json_error( 'Session expired. Refresh the page and sign in again.', 403 );
 		$tab = $_POST['tab'] ?? '';
 		$op = $_POST['op'] ?? '';
 		if ( ! in_array( $tab, array( 'cache','images' ), true ) || ! in_array( $op, array( 'status','start','step','batch' ), true ) )
@@ -68,7 +68,7 @@ trait Performance_Status {
 					} else self::cache_batch( 1 );
 				} else {
 					$state = get_option( 'tvkit_image_state', array() );
-					if ( 'step' !== $op || ! empty( $state['running'] ) ) self::images( false );
+					if ( 'step' !== $op || ! empty( $state['running'] ) ) self::images( false, 'batch' !== $op );
 				}
 			}
 			$data = self::status( $tab );
