@@ -29,6 +29,15 @@ trait Performance_Images {
 		if ( ! is_file( $file ) ) return 'skipped';
 		$reason = 'Already up to date';
 		if ( is_file( $dest ) && filesize( $dest ) && filemtime( $dest ) >= filemtime( $file ) ) return 'skipped';
+		$dimensions = @getimagesize( $file );
+		if ( $dimensions ) {
+			$limit = wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) );
+			$estimate = $dimensions[0] * $dimensions[1] * 8 + 16 * MB_IN_BYTES;
+			if ( $limit > 0 && $estimate > $limit - memory_get_usage( true ) ) {
+				$reason = "Large image ({$dimensions[0]} × {$dimensions[1]}) exceeds estimated memory budget. Original retained.";
+				return 'skipped';
+			}
+		}
 		$mime = 'image/' . $type;
 		$reason = 'WordPress has no encoder for ' . strtoupper( $type );
 		if ( ! wp_image_editor_supports( array( 'mime_type'=>$mime ) ) ) return 'failed';
@@ -63,12 +72,15 @@ trait Performance_Images {
 		if ( ! $fh && ! $automatic ) throw new \RuntimeException( 'Cannot open images.lock. Check folder permissions.' );
 		if ( ! $fh || ! flock( $fh, LOCK_EX | LOCK_NB ) ) return;
 		try {
+			wp_cache_delete( 'tvkit_image_state', 'options' );
 			$state = get_option( 'tvkit_image_state', array() );
 			if ( empty( $state['running'] ) ) $state = array( 'id'=>0, 'offset'=>0, 'converted'=>0, 'skipped'=>0, 'failed'=>0, 'log'=>array() );
 			$start = microtime( true );
 			$state['running'] = true;
 			$left = $s['batch'];
 			$encoded = false;
+			// Only a terminated worker can leave a current task behind once we own the lock.
+			$interrupted = $state['current'] ?? '';
 			$ids = $wpdb->get_col( $wpdb->prepare(
 				"SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type='attachment' AND post_status='inherit' AND post_mime_type IN ('image/jpeg','image/png') ORDER BY ID LIMIT %d",
 				$state['id'], $left+1 ) );
@@ -84,6 +96,13 @@ trait Performance_Images {
 					if ( $left <= 0 || ( $interactive && $encoded ) || microtime( true ) - $start > ( $interactive ? 4 : 15 ) ) break 2;
 					list( $file, $dest, $ext ) = $tasks[$i];
 					$state['current'] = substr( $dest, strlen( self::dir() . '/images/' ) );
+					if ( $interrupted === $state['current'] ) {
+						self::record( $state, 'failed', $interrupted, 'Previous conversion interrupted. Original retained; continuing this scan.' );
+						$state['offset'] = $i+1;
+						$left--;
+						$interrupted = '';
+						continue;
+					}
 					update_option( 'tvkit_image_state', $state, false );
 					$result = self::convert( $file, $dest, $ext, $reason );
 					$encoded = 'skipped' !== $result;

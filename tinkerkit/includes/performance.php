@@ -6,9 +6,10 @@ require_once __DIR__ . '/performance-rewrites.php';
 require_once __DIR__ . '/performance-cache.php';
 require_once __DIR__ . '/performance-images.php';
 require_once __DIR__ . '/performance-status.php';
+require_once __DIR__ . '/performance-toolbar.php';
 
 final class Performance {
-	use Performance_Rewrites, Performance_Cache, Performance_Images, Performance_Status;
+	use Performance_Rewrites, Performance_Cache, Performance_Images, Performance_Status, Performance_Toolbar;
 
 	const OPTION = 'tvkit_performance';
 
@@ -34,6 +35,11 @@ final class Performance {
 		if ( $s['cron'] && ! defined( 'DISABLE_WP_CRON' ) ) define( 'DISABLE_WP_CRON', true );
 		add_action( 'admin_post_tvkit_performance', array( __CLASS__, 'save' ) );
 		add_action( 'wp_ajax_tvkit_monitor', array( __CLASS__, 'ajax' ) );
+		add_action( 'admin_bar_menu', array( __CLASS__, 'toolbar' ), 90 );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'toolbar_assets' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'toolbar_assets' ) );
+		add_action( 'wp_ajax_tvkit_bar', array( __CLASS__, 'toolbar_action' ) );
+		add_action( 'admin_init', array( __CLASS__, 'refresh_headers' ) );
 		add_action( 'tvkit_cache_batch', array( __CLASS__, 'cache_batch' ), 10, 0 );
 		add_action( 'admin_enqueue_scripts', static function ( $hook ) {
 			if ( 'settings_page_tinkerkit' !== $hook || ! in_array( $_GET['tab'] ?? '', array( 'cache','images' ), true ) ) return;

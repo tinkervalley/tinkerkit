@@ -105,7 +105,8 @@
           await new Promise(resolve=>setTimeout(resolve,2500));
           const before=data;
           const saved=await request('status');
-          if(saved.current||!saved.time||
+          if(saved.current&&saved.running)return saved;
+          if(!saved.time||
             (saved.time===before.time&&saved.done===before.done&&saved.success===before.success&&saved.skipped===before.skipped&&saved.failed===before.failed))throw e;
           return saved;
         }

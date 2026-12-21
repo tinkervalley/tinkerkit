@@ -3,7 +3,7 @@ use TinkerValley\Kit\Performance as P;
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WP_CONTENT_DIR', sys_get_temp_dir() . '/tk-' . uniqid() );
 require __DIR__ . '/../tinkerkit/includes/performance.php';
-function home_url() { return 'https://example.test'; }
+function home_url( $path = '' ) { return 'https://example.test' . $path; }
 function wp_parse_url( $url, $key ) { return parse_url( $url, $key ); }
 function get_option( $key, $default = null ) { return P::OPTION === $key ? ( $GLOBALS['options'] ?? array( 'exclude'=>"/members/\n/private" ) ) : ( $GLOBALS['written'][$key] ?? $default ); }
 function size_format( $bytes ) { return "$bytes B"; }
@@ -29,8 +29,13 @@ test_tk( false === P::merge_rules( "# BEGIN TinkerKit Cache\n" . $custom, '' ) )
 test_tk( P::page_file( home_url() . '/products/item-1/' ) === WP_CONTENT_DIR . '/tinkerkit/cache/products/item-1/index.html' );
 foreach ( array( '/members/abc/', '/private/', '/../foo/', '/foo%2Fbar/', '/wp-admin/', '/cart/', '/foo/?x=1', '.invalid/foo/' ) as $bad )
 	test_tk( ! P::page_file( home_url() . $bad ) );
-function wp_safe_remote_get() { return array(); }
-function is_wp_error() { return false; }
+function wp_safe_remote_get() {
+	if ( ! empty( $GLOBALS['timeout'] ) ) return new class {
+		function get_error_message() { return 'cURL error 28: Failed to connect'; }
+	};
+	return array();
+}
+function is_wp_error( $v ) { return is_object( $v ) && method_exists( $v, 'get_error_message' ); }
 function wp_remote_retrieve_header( $r, $key ) { return $GLOBALS['headers'][$key] ?? ''; }
 function wp_remote_retrieve_body() { return '<html>Guest</html>'; }
 function wp_remote_retrieve_response_code() { return $GLOBALS['code'] ?? 200; }
@@ -60,6 +65,33 @@ P::cache_batch();
 $snapshot = P::status( 'cache' );
 test_tk( 3 === $snapshot['done'] && ! $snapshot['running'] && 1 === $snapshot['failed'] && 1 === $snapshot['skipped'] );
 test_tk( 'HTTP 503' === $snapshot['log'][1]['reason'] && '/example/' === $snapshot['log'][1]['item'] );
+$timeout = true;
+P::preload( array( 'url'=>$url ) );
+P::cache_batch( 1 );
+test_tk( 1 === P::status( 'cache' )['pending'] && 0 === P::status( 'cache' )['failed'] );
+P::cache_batch( 1 );
+test_tk( 0 === P::status( 'cache' )['pending'] && 1 === P::status( 'cache' )['failed'] );
+$timeout = false;
+function current_user_can() { return true; }
+function is_admin() { return false; }
+function is_preview() { return false; }
+function is_404() { return false; }
+function wp_unslash( $v ) { return $v; }
+function check_ajax_referer() {}
+function wp_send_json_success( $message ) { throw new Exception( $message ); }
+$bar = new class {
+	public $nodes = array();
+	function add_node( $node ) { $this->nodes[$node['id']] = $node; }
+};
+$_SERVER['REQUEST_URI'] = '/products/?ref=test';
+P::toolbar( $bar );
+test_tk( 8 === count( $bar->nodes ) && home_url() . '/products/' === $bar->nodes['tvkit-page-refresh']['meta']['title'] );
+$_POST = array( 'op'=>'refresh', 'scope'=>'page', 'url'=>$url );
+try { P::toolbar_action(); } catch ( Exception $e ) { test_tk( 'Cleared · preload queued' === $e->getMessage() ); }
+test_tk( ! file_exists( P::page_file( $url ) ) && 1 === P::status( 'cache' )['pending'] );
+$code = 200;
+P::cache_batch( 1 );
+test_tk( is_file( P::page_file( $url ) ) );
 unlink( $root . '/worker.lock' );
 unlink( $root . '/queue.lock' );
 unlink( $root . '/cache/index.html' );
@@ -124,6 +156,10 @@ test_tk( 1 === P::status( 'images' )['done'] && 4 === P::status( 'images' )['suc
 P::images( false );
 test_tk( 4 === $written['tvkit_image_state']['skipped'] );
 test_tk( 'Already up to date' === P::status( 'images' )['log'][0]['reason'] );
+P::remove_images( 1 );
+$written['tvkit_image_state'] = array( 'running'=>true,'current'=>'2026/photo.jpg.avif','id'=>0,'offset'=>0,'failed'=>0,'converted'=>0,'skipped'=>0 );
+P::images( false );
+test_tk( 1 === P::status( 'images' )['failed'] && 3 === P::status( 'images' )['success'] && ! P::status( 'images' )['running'] );
 P::remove_images( 1 );
 foreach ( P::image_paths( 1 ) as $file=>$dest ) {
 	test_tk( ! file_exists( $dest . '.avif' ) && ! file_exists( $dest . '.webp' ) && 'source' === file_get_contents( $file ) );

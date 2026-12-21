@@ -11,6 +11,9 @@ trait Performance_Rewrites {
 		if ( $s['cache'] ) {
 			$out .= <<<RULES
 # BEGIN TinkerKit Cache
+<IfModule mod_headers.c>
+Header set X-TinkerKit-Cache "HIT" "expr=%{REQUEST_FILENAME} =~ m#/$root/cache/(?:[a-zA-Z0-9_-]+/)*index\.html$#"
+</IfModule>
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteRule ^wp-content/tinkerkit/cache(?:/|$) - [F,NC]
@@ -32,6 +35,13 @@ RULES;
 		if ( $s['images'] ) {
 			$out .= "# BEGIN TinkerKit Images\n<IfModule mod_mime.c>\nAddType image/avif .avif\nAddType image/webp .webp\n</IfModule>\n";
 			$out .= "<IfModule mod_headers.c>\n<FilesMatch \"(?i)\\.(jpe?g|png|avif|webp)$\">\nHeader merge Vary Accept\n</FilesMatch>\n</IfModule>\n";
+			$out .= <<<RULES
+<IfModule mod_headers.c>
+Header set X-TinkerKit-Image "AVIF" "expr=%{REQUEST_FILENAME} =~ m#/$root/images/.+\.avif$#"
+Header set X-TinkerKit-Image "WebP" "expr=%{REQUEST_FILENAME} =~ m#/$root/images/.+\.webp$#"
+</IfModule>
+
+RULES;
 			$out .= "<IfModule mod_rewrite.c>\nRewriteEngine On\n";
 			foreach ( array( 'avif', 'webp' ) as $type ) {
 				if ( ! $s[$type] ) continue;

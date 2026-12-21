@@ -34,7 +34,7 @@ trait Performance_Cache {
 		$reason = 'Excluded path or unsupported permalink';
 		if ( ! $file ) return 'skipped';
 		$epoch = get_option( 'tvkit_epoch' );
-		$r = wp_safe_remote_get( $url, array( 'timeout'=>10, 'redirection'=>0, 'limit_response_size'=>5242880,
+		$r = wp_safe_remote_get( $url, array( 'timeout'=>15, 'redirection'=>0, 'limit_response_size'=>5242880,
 			'headers'=>array( 'X-TinkerKit-Warm'=>'1', 'Accept'=>'text/html' ), 'cookies'=>array() ) );
 		if ( is_wp_error( $r ) ) {
 			$reason = $r->get_error_message();
@@ -169,6 +169,14 @@ trait Performance_Cache {
 				self::cache_update( static function ( &$state ) use ( $url, $status, $reason ) {
 					if ( ( $state['current'] ?? '' ) !== $url ) return;
 					$state['current'] = '';
+					if ( 'failed' === $status && false !== stripos( $reason, 'cURL error 28:' ) && empty( $state['retries'][$url] ) ) {
+						$state['retries'][$url] = true;
+						$state['pending'][$url] = true;
+						$state['log'][] = array( 'status'=>'retry', 'item'=>wp_parse_url( $url, PHP_URL_PATH ), 'reason'=>'Connection timeout · requeued once', 'time'=>current_time( 'H:i:s' ) );
+						$state['log'] = array_slice( $state['log'], -100 );
+						return;
+					}
+					unset( $state['retries'][$url] );
 					self::record( $state, $status, wp_parse_url( $url, PHP_URL_PATH ), $reason );
 				} );
 			}
