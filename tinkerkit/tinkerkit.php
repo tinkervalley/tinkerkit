@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.24.0
+ * Version: 0.25.0-beta.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,13 +10,14 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.24.0';
+const VERSION = '0.25.0-beta.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
 require_once __DIR__ . '/includes/settings.php';
 require_once __DIR__ . '/includes/performance.php';
 require_once __DIR__ . '/includes/bundles.php';
+require_once __DIR__ . '/includes/flash.php';
 register_deactivation_hook( PLUGIN_FILE, array( Performance::class, 'deactivate' ) );
 require_once __DIR__ . '/includes/mail.php';
 require_once __DIR__ . '/includes/forms.php';
@@ -294,9 +295,15 @@ add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\\assets', 20 );
 
 add_action( 'wp_head', function () {
 	if ( builder() || canvas() || conflicting_plugin() ) return;
+	$guards = array();
 	$rules = array();
 	foreach ( live_configs() as $config ) {
-		if ( in_array( $config['trigger']['type'] ?? '', array( 'pageExit','pageEntrance' ), true ) ) continue;
+		if ( in_array( $config['trigger']['type'] ?? '', array( 'load','pageEntrance' ), true ) ) {
+			$guard = flash_guard( $config );
+			if ( $guard ) $guards[] = $guard;
+			continue;
+		}
+		if ( 'pageExit' === ( $config['trigger']['type'] ?? '' ) ) continue;
 		if ( 'open' === ( $config['menuRole'] ?? '' ) ) {
 			$desktop = 'desktop' === ( $config['menuSet'] ?? '' );
 			// A desktop panel row can expand Chrome's mobile scrollable viewport.
@@ -313,6 +320,7 @@ add_action( 'wp_head', function () {
 		if ( $selector && ! preg_match( '/[{}<]/', $selector ) ) $rules[] = 'html.tv-gsap-loading :is(' . $selector . '){visibility:hidden!important}';
 	}
 	if ( $rules ) echo '<style>' . implode( '', $rules ) . '</style><script>document.documentElement.classList.add("tv-gsap-loading");setTimeout(()=>document.documentElement.classList.remove("tv-gsap-loading"),4000)</script>';
+	if ( $guards ) print_flash_guards( $guards, library()['transitions'] ?? null );
 }, 1 );
 
 add_action( 'admin_notices', function () {

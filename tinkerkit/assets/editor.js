@@ -21,7 +21,7 @@
   const screens = ['all','desktop','aboveMobile','tablet','tabletDown','mobileLandscape','mobileDown','mobilePortrait'];
   const methods = ['to','from','fromTo','set','flip'];
   const defaults = () => ({
-    enabled:true, respectReducedMotion:true, condition:'all', preventFouc:false, foucSelector:'',
+    enabled:true, respectReducedMotion:true, condition:'all', preventFouc:false, flashMode:'none', foucSelector:'',
     trigger:{type:'load',selector:'',separate:false,reverseOnLeave:true,hoverFallback:'none',start:'inherit',progress:50},
     timeline:{delay:0,repeat:0,repeatDelay:0,yoyo:false},
     scrollTrigger:{start:'top 80%',end:'bottom 20%',toggleActions:'play none none reverse',scrub:false}, steps:[]
@@ -144,6 +144,7 @@
     message('Click an element to use its selector on the page.');
   }
   const labels={load:'Page Load',pageExit:'Page Exit',pageEntrance:'Page Entrance',inherit:'Inherit from Page Transitions',
+    none:'None',hide:'Hide until ready',initial:'Apply initial styles',
     immediate:'Immediately',begin:'When page entrance begins',complete:'When page entrance completes',progress:'At entrance progress (%)'};
   function field(path,label,options,extra='') {
     const value = path.split('.').reduce((o,k)=>o?.[k],model());
@@ -211,6 +212,15 @@ Back: data-menu-back="products"</pre>
       <option value="__custom" ${custom?'selected':''}>Custom…</option>
       </select><input ${custom?'':'hidden'} ${key==='property'?'id="key"':'data-path="s.toVars.'+key+'"'} value="${esc(value)}" placeholder="Custom ${label.toLowerCase()}"></label>`;
   }
+  function flashSettings(t){
+    if(t.type==='pageExit')return '';
+    const c=item.config;
+    if(!['load','pageEntrance'].includes(t.type))return check('c.preventFouc','Prevent flash')+field('c.foucSelector','Flash guard selector');
+    return '<h3>Flash prevention</h3>'+field('c.flashMode','Before first paint',['none','hide','initial'])+
+      (c.flashMode==='hide'?field('c.foucSelector','Flash guard selector')+'<p>Hide until GSAP initializes. Blank uses the trigger selector. Use regular CSS selectors.</p>':
+      c.flashMode==='initial'?'<p>Uses From, FromTo starting values and Set steps at time 0. Use document selectors, trigger &amp; or children. For SplitText, dynamic selectors or complex transforms, use Hide until ready instead.</p>':'')+
+      (t.type==='pageEntrance'?'<p>Only applied on visits where the entrance is enabled. Keep custom overlays hidden in your own CSS.</p>':'');
+  }
   function settings() {
     const t = item.config.trigger;
     const click = t.type === 'click' || (t.type === 'hover' && t.hoverFallback && t.hoverFallback !== 'none');
@@ -234,7 +244,7 @@ Back: data-menu-back="products"</pre>
       (t.type==='custom' ? field('t.eventName','Event name') : '') +
       (t.type==='scroll' ? '<h3>ScrollTrigger</h3>'+field('r.triggerSelector','Child trigger')+field('r.start','Start')+field('r.end','End')+field('r.scrub','Scrub · false, true or seconds')+field('r.toggleActions','Toggle actions')+check('r.pin','Pin')+check('r.markers','Markers') : '') +
       '<h3>Playback</h3><div class="pair">'+num('a.delay','Delay')+num('a.repeat','Repeat')+'</div>'+num('a.repeatDelay','Repeat delay')+check('a.yoyo','Yoyo')+
-      check('c.respectReducedMotion','Respect reduced motion')+check('c.preventFouc','Prevent flash')+field('c.foucSelector','Flash guard selector');
+      check('c.respectReducedMotion','Respect reduced motion')+flashSettings(t);
   }
   const timing = ['duration','ease','delay','easeReverse'];
   const scalar = raw => {
@@ -265,6 +275,7 @@ Back: data-menu-back="products"</pre>
     if (!c || !Array.isArray(c.steps)) throw Error('Expected an Animator timeline with steps.');
     const base = defaults();
     entry.config = {...base,...c};
+    entry.config.flashMode=c.flashMode || (c.preventFouc?'hide':'none');
     for (const k of ['trigger','timeline','scrollTrigger']) entry.config[k] = {...base[k],...c[k]};
     for (const s of c.steps) {
       s.method ||= 'to';
@@ -543,7 +554,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.24.0</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.25.0-beta.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -923,7 +934,7 @@ Back: data-menu-back="products"</pre>
       step()[k]=values;
     }
     mark();
-    if(['t.type','t.start','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
+    if(['t.type','t.start','c.flashMode','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
     else tracks();
     if(path==='t.selector'||path?.startsWith('s.targets.'))inspect();
   });

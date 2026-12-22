@@ -358,6 +358,10 @@
     });
     timeline.data = Object.assign({}, timeline.data, {tvGsap: true, configId: config.id, trigger, splits: context.splits, animationTargets: unique(context.animationTargets)});
     timeline.data.releaseFlips = () => context.stepCleanups.slice().reverse().forEach(cleanup => cleanup());
+    // Keep time-zero Set steps in force even while waiting for entrance progress.
+    if(config.flashMode==='initial' && ['load','pageEntrance'].includes(config.trigger?.type)){
+      timeline.render(0,true,true);
+    }
     return timeline;
   }
 
@@ -784,6 +788,7 @@
   function init() {
     // Reveal guarded roots and create GSAP's immediateRender states in the same task,
     // before the browser has an opportunity to paint the unanimated state.
+    document.getElementById('tk-flash-styles')?.remove();
     document.documentElement.classList.remove('tv-gsap-loading');
     const enabled=configs.filter(config=>config && config.enabled!==false);
     setupNavigation();
