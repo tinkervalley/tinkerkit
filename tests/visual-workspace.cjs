@@ -351,8 +351,14 @@ const base='tinkerkit/';
     await act('target');
     await select('s.targets.1.scope','siblings');
     await input('s.targets.1.selector','.product-type-card >> span, h3');
-    await page.locator('.guide summary').click();
-    assert.match(await page.locator('.guide').innerText(),/data-menu-back/);
+    const selectors=sidebar.locator('.guide').filter({hasText:'Nested navigation'});
+    await selectors.locator('summary').click();
+    assert.match(await selectors.innerText(),/data-menu-back/);
+    const shortcuts=sidebar.locator('.guide').filter({hasText:'Dynamic values & shortcuts'});
+    await shortcuts.locator('summary').click();
+    for(const token of ['clickCenter','triggerCenter','previousClick','transformOrigin: click','trigger.menuOpen']){
+      assert.ok((await shortcuts.innerText()).includes(token));
+    }
     await choice('property','__custom');
     await page.locator('#key').fill('--brand');
     await page.locator('#val').fill('var(--hover-bg)');

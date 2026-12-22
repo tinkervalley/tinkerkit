@@ -157,6 +157,90 @@
     }
   });
 
+  const originModes=new Set(['click','clickCenter','triggerCenter','previousClick']);
+  const originKey='tk:previous-click';
+  const viewport=()=>[document.documentElement.clientWidth,document.documentElement.clientHeight];
+  const middle=()=>viewport().map(size=>size/2);
+  function center(el){
+    if(!el || el===document.documentElement)return middle();
+    const box=el.getBoundingClientRect();
+    return [box.left+box.width/2,box.top+box.height/2];
+  }
+  function interaction(event,trigger){
+    const control=event?.target?.closest?.('a[href],button,input,[role="button"],[role="link"]');
+    const clickCenter=center(control || trigger || event?.target);
+    const pointer=Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY) &&
+      !(event.detail===0 && !event.clientX && !event.clientY && !event.pointerType);
+    return {click:pointer?[event.clientX,event.clientY]:clickCenter,clickCenter,triggerCenter:control===trigger?clickCenter:center(trigger)};
+  }
+  function previousPoint(){
+    if(editor)return;
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(originKey));
+      sessionStorage.removeItem(originKey);
+      if(saved?.url===location.href && Date.now()-saved.time<60000 &&
+        performance.getEntriesByType('navigation')[0]?.type==='navigate' &&
+        Array.isArray(saved.point) && saved.point.length===2 && saved.point.every(Number.isFinite))return saved.point;
+    }catch{}
+  }
+  const previous=previousPoint();
+  function navigationPoint(event,link){
+    const size=viewport();
+    return interaction(event,link).click.map((v,i)=>v/(size[i]||1));
+  }
+  function rememberPoint(url,point){
+    if(editor)return;
+    try{
+      sessionStorage.setItem(originKey,JSON.stringify({url,time:Date.now(),point}));
+    }catch{}
+  }
+  function localOrigin(target,mode,context){
+    const point=mode==='previousClick'?viewport().map((size,i)=>size*(previous?.[i]??.5)):
+      context.points?.[mode] || center(context.trigger);
+    const box=target.getBoundingClientRect();
+    const x=(point[0]-box.left)*(box.width && target.offsetWidth?target.offsetWidth/box.width:1);
+    const y=(point[1]-box.top)*(box.height && target.offsetHeight?target.offsetHeight/box.height:1);
+    return x+'px '+y+'px';
+  }
+  // A pivot is fixed for the entire tween, not interpolated from the old origin.
+  // Recompute on a new interaction, never against the changing box on each frame.
+  gsap.registerPlugin({
+    name:'tkOrigin',rawVars:true,priority:10,
+    init(target,spec){
+      if(!target.style || !spec?.resolve)return false;
+      this.target=target;
+      this.spec=spec;
+      this.value=spec.resolve(target);
+      this.version=spec.version();
+      this.old=target.style.transformOrigin;
+      this.priority=target.style.getPropertyPriority('transform-origin');
+      return true;
+    },
+    render(ratio,data){
+      const {target,spec}=data;
+      if(gsap.core.reverting()){
+        target.style.setProperty('transform-origin',data.old,data.priority);
+        return;
+      }
+      const version=spec.version();
+      if(data.version!==version || !data.value){
+        data.version=version;
+        data.value=spec.resolve(target);
+      }
+      target.style.transformOrigin=data.value;
+    }
+  });
+  function applyOrigins(from,to,context){
+    const mode=[to.transformOrigin,to['transform-origin'],from.transformOrigin,from['transform-origin']].find(value=>originModes.has(value));
+    if(!mode)return;
+    context.dynamic=true;
+    for(const vars of [from,to]){
+      delete vars.transformOrigin;
+      delete vars['transform-origin'];
+    }
+    to.tkOrigin={version:()=>context.points,resolve:target=>localOrigin(target,mode,context)};
+  }
+
   function liveStyles(method, from, to, context) {
     if (method === 'set' || !window.Element.prototype.animate) return;
     const explicit = method === 'fromTo';
@@ -255,6 +339,11 @@
     const changes = new Map();
     for (const step of group) {
       const properties = cssChanges(step.toVars || {});
+      const mode=step.toVars?.transformOrigin ?? step.toVars?.['transform-origin'];
+      if(originModes.has(mode)){
+        context.dynamic=true;
+        properties.push(['transform-origin',target=>localOrigin(target,mode,context)]);
+      }
       for (const target of resolveTargets(step.targets, context)) {
         if (!target.style) continue;
         if (!changes.has(target)) changes.set(target, []);
@@ -296,7 +385,7 @@
           const style = target.style;
           for (const [key, next] of properties) {
             saved.push([style, key, style.getPropertyValue(key), style.getPropertyPriority(key)]);
-            style.setProperty(key, next);
+            style.setProperty(key, typeof next==='function'?next(target):next);
           }
           flipOwners.set(target, {context, release});
         });
@@ -327,6 +416,7 @@
 
   function buildTimeline(config, trigger, event, matches) {
     const context = {trigger, event, splits: [], animationTargets: [], stepCleanups: []};
+    if(event)context.points=interaction(event,trigger);
     const timelineOptions = Object.assign({}, config.timeline || {});
     // Always construct non-scroll timelines while paused so all immediateRender
     // states exist before playback begins. This prevents zero-delay load flicker.
@@ -350,6 +440,7 @@
       if (!targets.length) return;
       const fromVars = normalizeVars(step.fromVars, step.method);
       const toVars = normalizeVars(step.toVars, step.method);
+      applyOrigins(fromVars,toVars,context);
       liveStyles(step.method, fromVars, toVars, context);
       if (step.method === 'fromTo') timeline.fromTo(targets, fromVars, toVars, position);
       else if (step.method === 'from') timeline.from(targets, toVars, position);
@@ -358,6 +449,10 @@
     });
     timeline.data = Object.assign({}, timeline.data, {tvGsap: true, configId: config.id, trigger, splits: context.splits, animationTargets: unique(context.animationTargets)});
     timeline.data.releaseFlips = () => context.stepCleanups.slice().reverse().forEach(cleanup => cleanup());
+    timeline.data.activate=(event,source)=>{
+      timeline.data.event=event;
+      if(context.dynamic)context.points=interaction(event,source);
+    };
     // Keep time-zero Set steps in force even while waiting for entrance progress.
     if(config.flashMode==='initial' && ['load','pageEntrance'].includes(config.trigger?.type)){
       timeline.render(0,true,true);
@@ -373,19 +468,26 @@
   function bindInteractive(config, trigger, timeline) {
     const type = config.trigger.type;
     const reverse = () => config.trigger.reverseOnLeave && timeline.reverse();
-    const play = (event) => { timeline.data.event = event; timeline.play(); };
-    const toggle = (event) => { timeline.data.event = event; timeline.reversed() || timeline.progress() === 0 ? timeline.play() : timeline.reverse(); };
+    const play = (event) => { timeline.data.activate(event,trigger); timeline.play(); };
+    const toggle = (event) => {
+      if(timeline.reversed() || timeline.progress()===0)play(event);
+      else timeline.reverse();
+    };
     const playThenFollowLink = (event) => {
       if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target?.closest?.('a[href]') || trigger.closest?.('a[href]') || trigger.querySelector?.('a[href]');
       if (!link || !link.href) { play(event); return; }
       event.preventDefault();
-      timeline.data.event = event;
+      timeline.data.activate(event,trigger);
       const destination = link.href;
+      const point=navigationPoint(event,link);
       const target = link.getAttribute('target') || '_self';
       timeline.eventCallback('onComplete', () => {
         timeline.eventCallback('onComplete', null);
-        if (target === '_self') window.location.assign(destination);
+        if (target === '_self') {
+          if(link.origin===location.origin)rememberPoint(destination,point);
+          window.location.assign(destination);
+        }
         else window.open(destination, target);
       });
       timeline.restart();
@@ -402,7 +504,7 @@
       return false;
     };
 
-    const restart = (event) => { timeline.data.event = event; timeline.restart(); };
+    const restart = (event) => { timeline.data.activate(event,trigger); timeline.restart(); };
     const clickHandler = config.trigger.continueLink ? playThenFollowLink : (config.trigger.clickToggleReverse ? toggle : (config.trigger.clickRestart ? restart : play));
     if (type === 'hover') {
       if (useHoverClickFallback()) on('click', clickHandler);
@@ -540,13 +642,13 @@
           t.data.splits.forEach(s=>s.revert());
         }
       }
-      function run(el,button,role,finish){
+      function run(el,button,role,finish,event){
         const config=roles.get(role);
         if(!config || !conditionMatches(config.condition,conditions) || (conditions.reduced && config.respectReducedMotion!==false)){
           finish?.();
           return;
         }
-        const t=buildTimeline(config,button,null,conditions);
+        const t=buildTimeline(config,button,event,conditions);
         if(!animations.has(el))animations.set(el,[]);
         animations.get(el).push(t);
         if(!t.duration()){t.progress(1);finish?.();return;}
@@ -557,7 +659,7 @@
         clear(el);
         attr(el,'data-tk-shown',null);
       }
-      function close(switching=false){
+      function close(switching=false,event){
         if(!active)return;
         const {panel,button}=active;
         active=null;
@@ -566,7 +668,7 @@
         attr(panel,'aria-hidden','true');
         attr(panel,'data-active','false');
         animations.get(panel)?.forEach(t=>t.pause());
-        run(panel,button,'close',()=>hide(panel));
+        run(panel,button,'close',()=>hide(panel),event);
         if(switching)return;
         update();
         if(backdrop){
@@ -575,7 +677,7 @@
           else hide(backdrop);
         }
       }
-      function show(button,panel){
+      function show(button,panel,event){
         button.focus({preventScroll:true});
         const switching=!!active;
         const nested=active && active.panel.contains(button);
@@ -585,7 +687,7 @@
           attr(active.panel,'aria-hidden','true');
           attr(active.panel,'data-active','false');
           if(!mobile)hide(active.panel);
-        }else close(true);
+        }else close(true,event);
         clear(panel);
         active={panel,button};
         update();
@@ -596,9 +698,9 @@
         if(backdrop&&!switching){
           clear(backdrop);
           attr(backdrop,'data-tk-shown','');
-          run(backdrop,button,'backdrop');
+          run(backdrop,button,'backdrop',null,event);
         }
-        run(panel,button,mobile && switching && roles.has('submenu')?'submenu':switching&&roles.has('switch')?'switch':'open');
+        run(panel,button,mobile && switching && roles.has('submenu')?'submenu':switching&&roles.has('switch')?'switch':'open',null,event);
         if(nested)focusPanel(panel);
       }
       function focusPanel(panel){
@@ -606,12 +708,12 @@
         if(!first)attr(panel,'tabindex','-1');
         (first||panel).focus({preventScroll:true});
       }
-      function dismiss(){
+      function dismiss(event){
         (parents[0]||active).button.focus({preventScroll:true});
-        close();
+        close(false,event);
       }
-      function back(){
-        if(!parents.length)return dismiss();
+      function back(event){
+        if(!parents.length)return dismiss(event);
         const {panel,button}=active;
         active=parents.pop();
         attr(active.panel,'data-tk-shown','');
@@ -623,7 +725,7 @@
         attr(panel,'aria-hidden','true');
         attr(panel,'data-active','false');
         animations.get(panel)?.forEach(t=>t.pause());
-        run(panel,button,roles.has('back')?'back':'close',()=>hide(panel));
+        run(panel,button,roles.has('back')?'back':'close',()=>hide(panel),event);
         update();
       }
       function click(e){
@@ -631,15 +733,15 @@
         const panel=b && panels.get(b.dataset.menuOpen);
         if(panel && buttons.includes(b)){
           e.preventDefault();
-          if(active?.panel===panel || parents.some(p=>p.panel===panel))close();
-          else show(b,panel);
+          if(active?.panel===panel || parents.some(p=>p.panel===panel))close(false,e);
+          else show(b,panel,e);
         }else if(active && e.target.closest?.('[data-menu-back]')){
           e.preventDefault();
-          back();
+          back(e);
         }else if(active && e.target.closest?.('[data-menu-close]')){
           e.preventDefault();
-          dismiss();
-        }else if(active&&!active.panel.contains(e.target))close();
+          dismiss(e);
+        }else if(active&&!active.panel.contains(e.target))close(false,e);
       }
       function keydown(e){
         if(e.key==='Escape'&&active){
@@ -731,26 +833,30 @@
     try{sessionStorage.removeItem(navigationKey);}catch{}
   }
   function follow(event){
-    if(event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !enabledHere())return;
+    if(event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)return;
     const link=event.target.closest?.('a[href]');
     if(!(link instanceof HTMLAnchorElement) || link.hasAttribute('download') || link.isContentEditable ||
        (link.target || document.querySelector('base[target]')?.target || '_self').toLowerCase()!=='_self')return;
     try{
-      if(!link.closest(transition.links) || (transition.exclude && link.closest(transition.exclude)))return;
+      if(transition && (!link.closest(transition.links) || (transition.exclude && link.closest(transition.exclude))))return;
     }catch{return;}
     let url;
     try{url=new URL(link.href,location.href);}catch{return;}
     if(url.origin!==location.origin || !/^https?:$/.test(url.protocol) || url.hash ||
       url.href.split('#')[0]===location.href.split('#')[0] || /^\/(wp-admin(?:\/|$)|wp-login\.php)/.test(url.pathname))return;
     if(navigating){event.preventDefault();return;}
-    if(!configs.some(isPhase))return;
+    const point=navigationPoint(event,link);
+    if(!enabledHere()){rememberPoint(url.href,point);return;}
+    if(!configs.some(isPhase)){rememberPoint(url.href,point);return;}
     if(entrance && entrance.totalProgress()<1)entrance.totalProgress(1);
     exit=phase('pageExit',event);
     const remember=()=>{
+      rememberPoint(url.href,point);
       try{sessionStorage.setItem(navigationKey,JSON.stringify({url:url.href,time:Date.now()}));}catch{}
     };
     if(!exit){
       if(configs.some(c=>c.trigger?.type==='pageEntrance'))remember();
+      else rememberPoint(url.href,point);
       return;
     }
     const navigate=()=>{
@@ -765,9 +871,10 @@
     exit.play(0);
   }
   function setupNavigation(){
-    if(initialized || editor || !transition?.enabled)return;
+    if(initialized || editor)return;
     initialized=true;
     document.addEventListener('click',follow);
+    if(!transition?.enabled)return;
     window.addEventListener('pageshow',onPageShow);
     let pending;
     try{

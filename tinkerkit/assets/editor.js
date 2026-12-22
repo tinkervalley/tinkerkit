@@ -167,6 +167,33 @@
     closest:'The first match walking up from the trigger, including itself.',
     eventTarget:'Event target, falling back to the trigger when bound before playback.'
   };
+  function dynamicHelp(){
+    return `<details class="guide"><summary>Dynamic values &amp; shortcuts</summary>
+      <h3>Transform origin</h3>
+      <p>Enter one value in Properties. Each target gets its own pivot. Keep this on the same animation as scale or rotation.</p>
+      <pre>transformOrigin: click
+scale: 1.3</pre>
+      <p><b>click</b> · Pointer or tap position. Keyboard activation uses the control centre.</p>
+      <p><b>clickCenter</b> · Centre of the clicked button or link, even when you tap an icon inside it.</p>
+      <p><b>triggerCenter</b> · Centre of the trigger, e.g. the whole card containing that button.</p>
+      <p><b>previousClick</b> · Last internal navigation point, relative to the new viewport. Pair click on Page Exit with previousClick on Page Entrance.</p>
+      <p>Without a pointer event, click and clickCenter use the trigger centre. A missing trigger or previous point uses the viewport centre. Test navigation on the frontend. Ordinary CSS values like 50% 100% still work.</p>
+      <h3>Selector variables</h3>
+      <p>Use in target, exclude and reverse selectors. For repeated cards enable Handle triggers separately. These tokens are not property values.</p>
+      <pre>[data-menu="{trigger.menuOpen}"]
+#{trigger.attr:aria-controls}
+[data-id="{eventTarget.itemId}"]</pre>
+      <p>data-menu-open becomes menuOpen. attr: reads the exact attribute. eventTarget is the originating node when built during an event (such as Page Exit), otherwise the trigger.</p>
+      <p>Quoted shorthand also works: <code>[data-menu="trigger.menuOpen"]</code>. Use <code>{eventTarget.attr:aria-controls}</code> for a raw event target attribute. See Scopes &amp; data selectors for a nested menu example.</p>
+      <p>Use &amp; in trigger scope for itself, * for any match, or chain a search inside matched siblings:</p>
+      <pre>.card &gt;&gt; h3, span</pre>
+      <h3>Property values</h3><pre>backgroundColor: var(--hover-bg)
+autoAlpha: 0
+x: +=40</pre>
+      <p>CSS variables resolve on the animated element. autoAlpha controls opacity and visibility. += and -= change a numeric property relative to its starting value.</p>
+      <h3>Position</h3><p>0 = timeline start. &lt; = previous start. &gt; = previous end. &lt;0.2 starts 0.2 seconds after the previous start. -=0.2 overlaps the timeline end by 0.2 seconds.</p>
+    </details>`;
+  }
   function selectorHelp() {
     return `<details class="guide"><summary>Scopes &amp; data selectors</summary>
       <p>Choose a scope, then enter only the selector. Use + Target for another group. Exclude filters the final matches.</p>
@@ -237,7 +264,7 @@ Back: data-menu-back="products"</pre>
       (['pageExit','pageEntrance'].includes(t.type)?'<p>Enable Page Transitions in the workspace. Use document scope to target any element. Leave the trigger selector blank for the whole document. Exit runs before navigation; entrance runs on the destination.</p>':'')+
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
       check('t.separate','Handle triggers separately')) +
-      selectorHelp() +
+      selectorHelp() + dynamicHelp() +
       (['hover','click','focus'].includes(t.type) ? check('t.reverseOnLeave','Reverse on leave') : '') +
       (t.type==='hover' ? field('t.hoverFallback','Switch hover to click',['none','mobileDown','tabletDown','touch']) : '') +
       (click ? field('t.reverseSelector','Reverse selector')+check('t.clickToggleReverse','Second click reverses')+check('t.clickRestart','Restart on click')+check('t.clickOutsideReverse','Outside click reverses')+check('t.continueLink','Play before following link') : '') +
@@ -264,7 +291,7 @@ Back: data-menu-back="products"</pre>
       (s.method==='set'?'':choice('ease','Ease',eases,s.toVars.ease)+choice('easeReverse','Reverse ease',eases,s.toVars.easeReverse))+
       '<h3>Properties</h3>'+(s.method==='fromTo'?vars('fromVars','From properties'):'')+vars('toVars',s.method==='from'?'From properties':'To properties')+
       choice('property','Property',properties,'','Choose property')+'<input placeholder="Value, e.g. var(--hover-bg)" id="val">'+
-      button('prop','+ Set property')+
+      button('prop','+ Set property')+dynamicHelp()+
       (s.method==='flip'?'': '<h3>SplitText</h3>'+check('s.splitText.enabled','Split text')+
         (s.splitText.enabled ? '<p>Properties apply to the split text, not its container. Turn this off to animate the card itself.</p>' : '')+
         (s.splitText.enabled ? field('s.splitText.target','Animate',['chars','words','lines'])+field('s.splitText.mask','Mask',['','chars','words','lines'])+check('s.splitText.autoSplit','Auto split') : ''))+
@@ -554,7 +581,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.25.0</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.26.0-beta.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
