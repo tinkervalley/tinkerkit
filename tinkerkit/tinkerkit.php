@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.26.0-beta.1
+ * Version: 0.26.0-beta.2
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.26.0-beta.1';
+const VERSION = '0.26.0-beta.2';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -152,11 +152,17 @@ function workspace() {
 		}
 		$folders[] = $clean;
 	}
+	$folder_rules = array();
+	foreach ( $next['folderPages'] ?? $current['folderPages'] ?? array() as $name=>$rule ) {
+		if ( ! in_array( (string) $name, $folders, true ) ) continue;
+		$folder_rules[$name] = clean_page_rule( $rule );
+	}
 	foreach ( $next['items'] as $item ) {
 		$c = $item['config'] ?? null;
 		if ( ! is_array( $c['steps'] ?? null ) || ! is_array( $c['trigger'] ?? null ) || ! is_string( $item['title'] ?? null ) || ! is_string( $item['id'] ?? null ) ) {
 			wp_send_json_error( 'Invalid timeline.', 400 );
 		}
+		if ( isset( $c['pages'] ) ) $c['pages'] = clean_page_rule( $c['pages'], true );
 		foreach ( $c['steps'] as $step ) {
 			if ( ! is_array( $step ) || ! in_array( $step['method'] ?? '', array( 'to','from','fromTo','set','flip' ), true ) ) wp_send_json_error( 'Unknown animation method.', 400 );
 		}
@@ -169,6 +175,7 @@ function workspace() {
 		);
 	}
 	$result = array( 'revision' => $current['revision'] + 1, 'items' => $items, 'folders' => $folders );
+	$result['folderPages'] = $folder_rules;
 	$transitions = $next['transitions'] ?? $current['transitions'] ?? null;
 	if ( null !== $transitions ) {
 		$result['transitions'] = clean_transitions( $transitions );
@@ -196,11 +203,41 @@ function builder() {
 function canvas() {
 	return function_exists( 'bricks_is_builder_iframe' ) && bricks_is_builder_iframe();
 }
-function live_configs() {
+function clean_page_rule( $rule, $timeline = false ) {
+	$modes = array( 'all','include','exclude' );
+	if ( $timeline ) $modes[] = 'inherit';
+	if ( ! in_array( $rule['mode'] ?? '', $modes, true ) || ! is_array( $rule['ids'] ?? null ) ) {
+		wp_send_json_error( 'Check the timeline and folder page selections.', 400 );
+	}
+	$ids = array();
+	foreach ( $rule['ids'] as $id ) {
+		if ( ! is_int( $id ) || $id < 1 ) wp_send_json_error( 'Invalid page ID.', 400 );
+		$ids[$id] = $id;
+	}
+	return array( 'mode'=>$rule['mode'], 'ids'=>array_values( $ids ) );
+}
+
+function matches_page( $item, $lib, $page_id ) {
+	$rule = $item['config']['pages'] ?? null;
+	if ( ! $rule || 'inherit' === $rule['mode'] ) $rule = $lib['folderPages'][$item['folder'] ?? ''] ?? null;
+	if ( ! $rule || 'all' === $rule['mode'] ) return true;
+	$selected = in_array( $page_id, $rule['ids'], true );
+	return 'include' === $rule['mode'] ? $selected : ! $selected;
+}
+
+function live_configs( &$excluded = null ) {
+	$lib = library();
+	$page_id = is_page() || is_home() ? (int) get_queried_object_id() : 0;
 	$list = array();
-	foreach ( library()['items'] as $item ) {
+	foreach ( $lib['items'] as $item ) {
 		if ( 'publish' !== $item['status'] || empty( $item['config']['enabled'] ) ) continue;
-		$list[] = array_merge( $item['config'], array( 'id' => $item['id'], 'name' => $item['title'] ) );
+		if ( ! matches_page( $item, $lib, $page_id ) ) {
+			$excluded[] = $item['config'];
+			continue;
+		}
+		$config = $item['config'];
+		unset( $config['pages'] );
+		$list[] = array_merge( $config, array( 'id' => $item['id'], 'name' => $item['title'] ) );
 	}
 	return $list;
 }
@@ -219,6 +256,12 @@ function assets() {
 		wp_enqueue_script( 'tvkit-editor', $url . 'assets/editor.js', array( 'tvkit-clock', 'tvkit-menus', 'tvkit-slider-editor', 'tvkit-hotspot-editor', 'tvkit-effects-editor' ), VERSION, true );
 		$settings = array( 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( LIBRARY ), 'css' => $url . 'assets/editor.css?ver=' . VERSION );
 		$settings['effectsCss'] = $url . 'assets/effects.css?ver=' . VERSION;
+		$settings['pages'] = array();
+		foreach ( get_pages( array( 'post_status'=>array( 'publish','private','draft','pending','future' ), 'hierarchical'=>false, 'sort_column'=>'post_title' ) ) as $page ) {
+			if ( 'publish' !== $page->post_status && ! current_user_can( 'read_post', $page->ID ) ) continue;
+			$settings['pages'][] = array( 'id'=>(int) $page->ID, 'title'=>$page->post_title, 'status'=>$page->post_status );
+		}
+		$settings['pageId'] = (int) get_queried_object_id();
 		$settings['menus'] = array();
 		foreach ( TV_BMH_Menu_Repository::menus() as $menu ) {
 			$settings['menus'][] = array(
@@ -241,8 +284,15 @@ function assets() {
 		wp_enqueue_script( 'tvkit-effects', $url . 'assets/effects.js', array(), VERSION, true );
 		wp_add_inline_script( 'tvkit-effects', 'window.TVKitEffectsConfig=' . wp_json_encode( $effects, $json ) . ';', 'before' );
 	}
-	$configs = $preview ? array() : live_configs();
+	$excluded = array();
+	$configs = $preview ? array() : live_configs( $excluded );
 	$header = $preview ? null : ( library()['header'] ?? null );
+	// Don't revive legacy module animations when their Visual timeline is excluded.
+	foreach ( $excluded as $config ) {
+		if ( ! $header || empty( $config['stickyHeader'] ) ) continue;
+		if ( 'hide' === $config['stickyHeader'] ) $header['visualHide'] = true;
+		else $header['top'] = $header['scrolled'] = '';
+	}
 	if ( $preview || ! empty( $header['published'] ) ) {
 		wp_enqueue_script( 'gsap', $url . 'vendor/gsap/gsap.min.js', array(), '3.15.0', true );
 		$deps = array( 'gsap' );
@@ -256,6 +306,14 @@ function assets() {
 		return ! empty( $slider['published'] );
 	} ) );
 	if ( $preview || $sliders ) {
+		foreach ( $excluded as $config ) {
+			if ( empty( $config['sliderCard'] ) ) continue;
+			$card = $config['sliderCard'];
+			foreach ( $sliders as $i=>$slider ) {
+				if ( $slider['id'] === $card['id'] && isset( $slider['rules'][$card['viewport']] ) )
+					$sliders[$i]['rules'][$card['viewport']]['inactiveFrom'] = '';
+			}
+		}
 		$slider_deps = array();
 		if ( $preview || array_filter( $sliders, static function ( $slider ) {
 			return in_array( true, array_column( $slider['rules'], 'inactive' ), true );
@@ -277,7 +335,10 @@ function assets() {
 		wp_enqueue_script( 'tvkit-hotspots', $url . 'assets/hotspots.js', array( 'gsap', 'gsap-splittext' ), VERSION, true );
 		wp_add_inline_script( 'tvkit-hotspots', 'window.TVKitHotspotConfig=' . wp_json_encode( $hotspots, $json ) . ';', 'before' );
 	}
-	if ( ! $preview && ! $configs ) return;
+	$transitions = library()['transitions'] ?? null;
+	// Even when the source has no exit, record navigation for a destination-only entrance.
+	$destination_entrance = ! empty( $transitions['enabled'] ) && in_array( 'pageEntrance', array_column( array_column( $excluded, 'trigger' ), 'type' ), true );
+	if ( ! $preview && ! $configs && ! $destination_entrance ) return;
 	$handles = array();
 	foreach ( array( 'gsap', 'ScrollTrigger', 'SplitText', 'Flip' ) as $file ) {
 		$handle = 'gsap' === $file ? 'gsap' : 'gsap-' . strtolower( $file );
@@ -285,7 +346,6 @@ function assets() {
 		$handles[] = $handle;
 	}
 	wp_enqueue_script( 'tvkit-runtime', $url . 'assets/runtime.js', $handles, VERSION, true );
-	$transitions = library()['transitions'] ?? null;
 	if ( ! $preview && ! empty( $transitions['enabled'] ) ) {
 		wp_add_inline_script( 'tvkit-runtime', 'window.TVKitTransitions=' . wp_json_encode( $transitions, $json ) . ';', 'before' );
 	}

@@ -40,7 +40,7 @@
       liveTimer = setTimeout(syncLive,750);
       return;
     }
-    const entries = library.items.filter(i=>i.config.enabled && (i.status==='publish' || i===item))
+    const entries = library.items.filter(i=>i.config.enabled && matchesPage(i) && (i.status==='publish' || i===item))
       .map(i=>({...i.config,id:i.id,name:i.title}));
     try {
       api.activate(entries,library.sliders.filter(s=>entries.some(c=>c.sliderCard?.id===s.id)),entries.some(c=>c.stickyHeader)?library.header:null);
@@ -239,6 +239,45 @@ Back: data-menu-back="products"</pre>
       <option value="__custom" ${custom?'selected':''}>Custom…</option>
       </select><input ${custom?'':'hidden'} ${key==='property'?'id="key"':'data-path="s.toVars.'+key+'"'} value="${esc(value)}" placeholder="Custom ${label.toLowerCase()}"></label>`;
   }
+  const pageNames=new Map((TVKIT.pages||[]).map(p=>[p.id,(p.title||'Untitled')+' · #'+p.id+(p.status==='publish'?'':' · '+p.status)]));
+  const pageModes={inherit:'Inherit from folder',all:'All pages',include:'Only selected pages',exclude:'All except selected pages'};
+  const folderRule=name=>library.folderPages[name]||{mode:'all',ids:[]};
+  const effectiveRule=i=>!i.config.pages || i.config.pages.mode==='inherit'?folderRule(i.folder):i.config.pages;
+  const ruleLabel=r=>r.mode==='all'?'All pages':(r.mode==='include'?'Only ':'Except ')+(r.ids.length===1?(pageNames.get(r.ids[0])||'#'+r.ids[0]):r.ids.length+' pages');
+  function matchesPage(i){
+    const rule=effectiveRule(i);
+    if(rule.mode==='all')return true;
+    const selected=rule.ids.includes(TVKIT.pageId);
+    return rule.mode==='include'?selected:!selected;
+  }
+  function pageOptions(rule,query=''){
+    const choices=[...pageNames].filter(([id,name])=>!rule.ids.includes(id)&&name.toLowerCase().includes(query.toLowerCase()));
+    return '<option value="">'+(choices.length?'Select a page…':'No matching pages')+'</option>'+
+      choices.map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('');
+  }
+  function pageFields(folder){
+    const own=folder===undefined;
+    const rule=own?item.config.pages:folderRule(folder);
+    const inherited=own && rule.mode==='inherit';
+    const actual=inherited?folderRule(item.folder):rule;
+    const modes=Object.keys(pageModes).filter(m=>own||m!=='inherit');
+    return `<div class="page-rule"><label>Run on<select data-page-mode>${modes.map(m=>`<option value="${m}" ${rule.mode===m?'selected':''}>${pageModes[m]}</option>`).join('')}</select></label>
+      ${inherited?'<p>'+esc(item.folder||'Unfiled')+' · '+esc(ruleLabel(actual))+'</p>':''}
+      ${!inherited && rule.mode!=='all'?'<input type="search" data-page-search placeholder="Search pages by title or ID" aria-label="Search pages"><select data-page-add aria-label="Add page">'+pageOptions(rule)+'</select>':''}
+      ${actual.mode!=='all'?actual.ids.map(id=>`<div class="page-tag"><span>${esc(pageNames.get(id)||'Unavailable page #'+id)}</span>${inherited?'':`<button data-page-remove="${id}" aria-label="Remove page ${id}">×</button>`}</div>`).join(''):''}
+      ${actual.mode==='include'&&!actual.ids.length?'<p>No pages selected. This will not run anywhere.</p>':''}
+      ${!own?'<p>Applies to timelines set to inherit. Moving them to a different folder changes their rule.</p>':''}</div>`;
+  }
+  function updatePages(el,update){
+    const section=el.closest('[data-folder]');
+    const name=section?.dataset.folder;
+    const rule=section?(library.folderPages[name]??={mode:'all',ids:[]}):item.config.pages;
+    update(rule);mark();
+    const box=el.closest('.page-rule');
+    box.outerHTML=pageFields(name);
+    if(section) section.querySelector('[data-folder-pages]').textContent=rule.mode==='all'?'Pages':(rule.mode==='include'?'Only ':'Except ')+rule.ids.length;
+    else $('[data-page-summary]').textContent='Pages · '+ruleLabel(effectiveRule(item));
+  }
   function flashSettings(t){
     if(t.type==='pageExit')return '';
     const c=item.config;
@@ -253,7 +292,7 @@ Back: data-menu-back="products"</pre>
     const click = t.type === 'click' || (t.type === 'hover' && t.hoverFallback && t.hoverFallback !== 'none');
     return field('item.title','Timeline name') +
       '<div class="pair">'+field('item.status','On save',['draft','publish'])+(item.config.menuRole||item.config.sliderCard||item.config.stickyHeader?'':field('c.condition','Screen',screens))+'</div>'+
-      check('c.enabled','Enabled') + '<h3>Trigger</h3>' +
+      check('c.enabled','Enabled') + '<details class="guide"><summary data-page-summary>Pages · '+esc(ruleLabel(effectiveRule(item)))+'</summary>'+pageFields()+'</details><h3>Trigger</h3>' +
       (item.config.stickyHeader ? '<p>Sticky Header · '+esc(library.header.selector)+'</p><p>'+(item.config.stickyHeader==='hide'?
         'Scroll down past the viewport’s hide offset to hide. Scroll up to reverse. Duration applies both ways; Reverse ease controls reveal. Enable Hide on scroll down in Sticky Header.':
         'Plays past the viewport’s scroll offset and reverses above it.')+' Use trigger | &amp; for the header or children | .logo for elements inside it. Use position 0 to animate them together. Scroll in Live to test. Publish both Sticky Header and this timeline.</p>' :
@@ -297,11 +336,18 @@ Back: data-menu-back="products"</pre>
         (s.splitText.enabled ? field('s.splitText.target','Animate',['chars','words','lines'])+field('s.splitText.mask','Mask',['','chars','words','lines'])+check('s.splitText.autoSplit','Auto split') : ''))+
       '';
   }
+  function pageRule(raw,base='inherit'){
+    if(!raw)return {mode:base,ids:[]};
+    if(!Object.hasOwn(pageModes,raw.mode)||!Array.isArray(raw.ids)||!raw.ids.every(id=>Number.isSafeInteger(id)&&id>0)||
+      (base==='all' && raw.mode==='inherit'))throw Error('Invalid page selection.');
+    return {mode:raw.mode,ids:[...new Set(raw.ids)]};
+  }
   function normalize(entry) {
     const c = entry.config;
     if (!c || !Array.isArray(c.steps)) throw Error('Expected an Animator timeline with steps.');
     const base = defaults();
     entry.config = {...base,...c};
+    entry.config.pages=pageRule(c.pages);
     entry.config.flashMode=c.flashMode || (c.preventFouc?'hide':'none');
     for (const k of ['trigger','timeline','scrollTrigger']) entry.config[k] = {...base[k],...c[k]};
     for (const s of c.steps) {
@@ -318,7 +364,7 @@ Back: data-menu-back="products"</pre>
     return entry;
   }
   const collapsed = new Set();
-  let moving;
+  let moving, editingPages=null;
   function list() {
     const query=filter.trim().toLowerCase();
     const groups=new Map([...library.folders,''].map(name=>[name,[]]));
@@ -332,9 +378,11 @@ Back: data-menu-back="products"</pre>
     $('.rows').innerHTML=Array.from(groups,([name,items])=>{
       if(!name && !library.folders.length)return items.map(row).join('')||'<p>No matching timelines.</p>';
       const open=!collapsed.has(name)||!!query;
+      const rule=folderRule(name);
       return `<section class="folder" data-folder="${esc(name)}">
         <div class="folder-head"><button data-toggle aria-expanded="${open}" title="${name?'Right-click to rename':'Drop here to remove from a folder'}">${open?'▾':'▸'} ${esc(name||'Unfiled')}</button>
-        <span>${items.length}</span>${name?'<button data-delete-folder aria-label="Remove folder" title="Remove folder, keep timelines">×</button>':''}</div>
+        <span>${items.length}</span>${name?`<button data-folder-pages aria-expanded="${editingPages===name}" title="Folder page rules">${rule.mode==='all'?'Pages':(rule.mode==='include'?'Only ':'Except ')+rule.ids.length}</button><button data-delete-folder aria-label="Remove folder" title="Remove folder, keep timelines">×</button>`:''}</div>
+        ${editingPages===name?pageFields(name):''}
         ${open?items.map(row).join(''):''}</section>`;
     }).join('');
   }
@@ -359,6 +407,9 @@ Back: data-menu-back="products"</pre>
           if(creating)library.folders.unshift(name);
           else {
             library.folders[library.folders.indexOf(folder)]=name;
+            if(library.folderPages[folder])library.folderPages[name]=library.folderPages[folder];
+            delete library.folderPages[folder];
+            if(editingPages===folder)editingPages=name;
             for(const i of library.items)if(i.folder===folder)i.folder=name;
             if(collapsed.delete(folder))collapsed.add(name);
           }
@@ -581,7 +632,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.26.0-beta.1</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.26.0-beta.2</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -723,7 +774,7 @@ Back: data-menu-back="products"</pre>
     alignPanel();
   }
   function download() {
-    const obj = item ? {...item.config,name:item.title} : {format:'tinker-valley-gsap',folders:library.folders,timelines:library.items};
+    const obj = item ? {...item.config,name:item.title,pages:item.folder?effectiveRule(item):item.config.pages} : {format:'tinker-valley-gsap',folders:library.folders,folderPages:library.folderPages,timelines:library.items};
     const link=document.createElement('a');
     link.download='tinkerkit-'+(item?'timeline':'library')+'.json';
     link.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
@@ -761,6 +812,7 @@ Back: data-menu-back="products"</pre>
         try {
           library=await request(); library.items.forEach(normalize);
           library.folders ||= [];
+          library.folderPages=Object.assign(Object.create(null),library.folderPages);
           library.transitions ||= {enabled:false,links:'a[href]',exclude:'.no-transition, #wpadminbar',screen:'all',direct:false,motion:true,start:'progress',progress:50};
           library.sliders ||= [];
           library.header ||= {published:false,selector:'#brx-header',sticky:true,hide:true,visualHide:true,hideOffset:150,offset:40,top:'',scrolled:'',duration:.5,ease:'expo.out'};
@@ -809,7 +861,7 @@ Back: data-menu-back="products"</pre>
       case 'export': download();return;
       case 'new':
       case 'duplicate': {
-        const entry=key==='new'?{title:'New timeline',config:defaults()}:clone(item);
+        const entry=key==='new'?normalize({title:'New timeline',config:defaults()}):clone(item);
         if(key==='duplicate') entry.title+=' copy';
         entry.id=id(); entry.status='draft';library.items.unshift(entry);
         mark(); changeView(entry);return;
@@ -858,10 +910,17 @@ Back: data-menu-back="products"</pre>
       navigator.clipboard.writeText(el.dataset.copy).then(()=>message('Copied: '+el.dataset.copy),()=>message('Copy blocked. Select the value manually.'));
       return;
     }
+    if(el.hasAttribute('data-folder-pages')){
+      const name=el.closest('[data-folder]').dataset.folder;
+      editingPages=editingPages===name?null:name;
+      list();return;
+    }
+    if(el.hasAttribute('data-page-remove'))return updatePages(el,r=>r.ids=r.ids.filter(id=>id!==Number(el.dataset.pageRemove)));
     if(el.hasAttribute('data-delete-folder')) {
       const name=el.closest('[data-folder]').dataset.folder;
       if(!confirm('Remove '+name+'? Its timelines will move to Unfiled.'))return;
       library.folders=library.folders.filter(f=>f!==name);
+      delete library.folderPages[name];editingPages=null;
       for(const i of library.items)if(i.folder===name)i.folder='';
       collapsed.delete(name);mark();list();return;
     }
@@ -876,6 +935,8 @@ Back: data-menu-back="products"</pre>
   });
   app.addEventListener('change',async e=>{
     const input=e.target;
+    if(input.hasAttribute('data-page-mode'))return updatePages(input,r=>r.mode=input.value);
+    if(input.hasAttribute('data-page-add')&&input.value)return updatePages(input,r=>r.ids.push(Number(input.value)));
     if(moduleName==='menus' && menuBuilder.change(input)) {render();return;}
     if(input.id==='live') {
       live=input.checked;
@@ -886,10 +947,14 @@ Back: data-menu-back="products"</pre>
     if(input.type!=='file')return;
     try {
       const entries=[],folders=new Set(library.folders);
+      const imported=Object.create(null);
       for(const file of input.files) {
         const data=JSON.parse(await file.text());
         if(Array.isArray(data.timelines) && Array.isArray(data.folders)) {
-          for(const name of data.folders)if(typeof name==='string' && name.trim())folders.add(name.trim());
+          for(const name of data.folders)if(typeof name==='string' && name.trim()){
+            if(!folders.has(name.trim()) && data.folderPages?.[name])imported[name.trim()]=pageRule(data.folderPages[name],'all');
+            folders.add(name.trim());
+          }
         }
         for(const row of data.timelines || [data]) {
           const config=row.config || row;
@@ -903,12 +968,18 @@ Back: data-menu-back="products"</pre>
       }
       if(!entries.length && folders.size===library.folders.length)throw Error('No timelines in file.');
       library.folders=[...folders];
+      Object.assign(library.folderPages,imported);
       library.items.unshift(...entries);filter='';mark();render();message(entries.length+' imported as drafts. Save to keep.');
     }catch(error){message(error.message);}
     input.value='';
   });
   app.addEventListener('input',e=>{
     const el=e.target;
+    if(el.hasAttribute('data-page-search')){
+      const section=el.closest('[data-folder]');
+      const rule=section?folderRule(section.dataset.folder):item.config.pages;
+      el.nextElementSibling.innerHTML=pageOptions(rule,el.value.trim());return;
+    }
     if(el.dataset.path?.startsWith('p.')){
       const key=el.dataset.path.slice(2);
       library.transitions[key]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;

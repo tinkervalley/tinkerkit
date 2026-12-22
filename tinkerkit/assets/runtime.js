@@ -847,7 +847,6 @@
     if(navigating){event.preventDefault();return;}
     const point=navigationPoint(event,link);
     if(!enabledHere()){rememberPoint(url.href,point);return;}
-    if(!configs.some(isPhase)){rememberPoint(url.href,point);return;}
     if(entrance && entrance.totalProgress()<1)entrance.totalProgress(1);
     exit=phase('pageExit',event);
     const remember=()=>{
@@ -855,8 +854,7 @@
       try{sessionStorage.setItem(navigationKey,JSON.stringify({url:url.href,time:Date.now()}));}catch{}
     };
     if(!exit){
-      if(configs.some(c=>c.trigger?.type==='pageEntrance'))remember();
-      else rememberPoint(url.href,point);
+      remember();
       return;
     }
     const navigate=()=>{

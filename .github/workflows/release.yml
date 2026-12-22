@@ -30,6 +30,7 @@ jobs:
           php tests/mail.php
           php tests/performance.php
           php tests/bundles.php
+          php tests/page-rules.php
       - name: Publish WordPress package
         env:
           GH_TOKEN: ${{ github.token }}

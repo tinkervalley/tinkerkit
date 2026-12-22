@@ -58,6 +58,12 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 .folder button[data-toggle]{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .folder .folder-head button{border:none;background:transparent;margin:0;padding:8px 4px}
 .folder .row{padding-left:16px}
+.folder-head [data-folder-pages]{color:var(--accent)}
+.page-rule{padding:8px;background:#191f27;border-radius:5px}
+.page-rule input,.page-rule select{margin-bottom:6px}
+.page-tag{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 7px;margin-top:4px;background:#28323c;border-radius:5px;overflow-wrap:anywhere}
+.page-tag button{padding:1px 6px}
+[data-page-summary]{overflow-wrap:anywhere}
 .folder.drop{border-color:var(--accent);background:#b2f37812}
 .folder.drop .folder-head{background:#354732}
 .row[draggable]{cursor:grab}

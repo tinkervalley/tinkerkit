@@ -19,6 +19,7 @@ const fs=require('node:fs');
         make('hero','load',.2),make('delayed','load',.2,undefined,.15),make('first','load',.2,'immediate'),
         make('last','load',.2,'complete'),{...make('custom','load',.2),trigger:{type:'load',start:'progress',progress:25}},
         {...make('motion','load',.2),respectReducedMotion:false}];
+      if(path==='/unfiled')entries.length=0;
       route.fulfill({contentType:'text/html',body:`<a href="/two">Go</a><a href="/other" class="skip">Skip</a><a href="#hero">Hash</a>
         ${entries.filter(e=>path!=='/missing'||e.trigger.type!=='pageEntrance').map(e=>'<div id="'+e.id+'">test</div>').join('')}
         <script>window.TVKitTransitions=${JSON.stringify(settings)};window.TVGSAP_CONFIG=${JSON.stringify(entries)}</script>
@@ -54,6 +55,9 @@ const fs=require('node:fs');
     await p.evaluate(()=>sessionStorage.setItem('tk:page-entrance',JSON.stringify({url:location.origin+'/missing',time:Date.now()})));
     await p.goto(base+'/missing');await ready();
     assert.equal(await p.evaluate(()=>TVGSAP.get('hero').paused()),false);
+    await p.goto(base+'/unfiled');
+    await p.click('a[href="/two"]');await p.waitForURL(base+'/two');await ready();
+    assert.equal(await p.evaluate(()=>TVGSAP.get('hero').paused()),true);
     await p.emulateMedia({reducedMotion:'reduce'});
     await p.goto(base+'/direct');
     await p.waitForFunction(()=>window.TVGSAP?.get('motion')?.time()>0);
