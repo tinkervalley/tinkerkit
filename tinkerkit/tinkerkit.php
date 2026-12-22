@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.23.0
+ * Version: 0.24.0-beta.1
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,7 +10,7 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.23.0';
+const VERSION = '0.24.0-beta.1';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
@@ -94,6 +94,19 @@ function clean_sliders( $rows ) {
 	return array_values( $result );
 }
 
+function clean_transitions( $row ) {
+	if ( ! is_array( $row ) || ! is_string( $row['links'] ?? null ) || ! trim( $row['links'] ) ||
+		! is_string( $row['exclude'] ?? null ) ||
+		! in_array( $row['screen'] ?? '', array( 'all','desktop','aboveMobile','tablet','tabletDown','mobileLandscape','mobileDown','mobilePortrait' ), true ) ||
+		! in_array( $row['start'] ?? '', array( 'immediate','begin','complete','progress' ), true ) ||
+		! is_numeric( $row['progress'] ?? null ) || $row['progress'] < 0 || $row['progress'] > 100 ) return false;
+	return array(
+		'enabled'=>! empty( $row['enabled'] ), 'direct'=>! empty( $row['direct'] ), 'motion'=>! empty( $row['motion'] ),
+		'links'=>trim( $row['links'] ), 'exclude'=>trim( $row['exclude'] ), 'screen'=>$row['screen'],
+		'start'=>$row['start'], 'progress'=>(float) $row['progress'],
+	);
+}
+
 function clean_header( $row ) {
 	if ( ! is_array( $row ) ) return false;
 	$result = array();
@@ -155,6 +168,11 @@ function workspace() {
 		);
 	}
 	$result = array( 'revision' => $current['revision'] + 1, 'items' => $items, 'folders' => $folders );
+	$transitions = $next['transitions'] ?? $current['transitions'] ?? null;
+	if ( null !== $transitions ) {
+		$result['transitions'] = clean_transitions( $transitions );
+		if ( false === $result['transitions'] ) wp_send_json_error( 'Check page transition selectors, screen and timing.', 400 );
+	}
 	$header = $next['header'] ?? $current['header'] ?? null;
 	if ( null !== $header ) {
 		$result['header'] = clean_header( $header );
@@ -266,6 +284,10 @@ function assets() {
 		$handles[] = $handle;
 	}
 	wp_enqueue_script( 'tvkit-runtime', $url . 'assets/runtime.js', $handles, VERSION, true );
+	$transitions = library()['transitions'] ?? null;
+	if ( ! $preview && ! empty( $transitions['enabled'] ) ) {
+		wp_add_inline_script( 'tvkit-runtime', 'window.TVKitTransitions=' . wp_json_encode( $transitions, $json ) . ';', 'before' );
+	}
 	wp_add_inline_script( 'tvkit-runtime', 'window.TVGSAP_CONFIG=' . wp_json_encode( $configs, $json ) . ';window.TVGSAP_VISUAL_PREVIEW=' . ( $preview ? 'true' : 'false' ) . ';', 'before' );
 }
 add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\\assets', 20 );
@@ -274,6 +296,7 @@ add_action( 'wp_head', function () {
 	if ( builder() || canvas() || conflicting_plugin() ) return;
 	$rules = array();
 	foreach ( live_configs() as $config ) {
+		if ( in_array( $config['trigger']['type'] ?? '', array( 'pageExit','pageEntrance' ), true ) ) continue;
 		if ( 'open' === ( $config['menuRole'] ?? '' ) ) {
 			$desktop = 'desktop' === ( $config['menuSet'] ?? '' );
 			// A desktop panel row can expand Chrome's mobile scrollable viewport.

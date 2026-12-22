@@ -358,7 +358,6 @@
     });
     timeline.data = Object.assign({}, timeline.data, {tvGsap: true, configId: config.id, trigger, splits: context.splits, animationTargets: unique(context.animationTargets)});
     timeline.data.releaseFlips = () => context.stepCleanups.slice().reverse().forEach(cleanup => cleanup());
-    if (config.trigger?.type === 'load') timeline.play();
     return timeline;
   }
 
@@ -460,6 +459,9 @@
         if (!['load', 'scroll', 'manual'].includes(config.trigger.type)) triggers.forEach((trigger) => localCleanups.push(...bindInteractive(config, trigger, timeline)));
       }
 
+      if(config.trigger.type==='load'){
+        for(const tl of instances)localCleanups.push(startLoad(tl,config.trigger));
+      }
       registry.set(String(config.id), instances);
       if (config.name) registry.set(config.name, instances);
       return () => {
@@ -654,12 +656,145 @@
       };
     });
   }
+  const transition=window.TVKitTransitions;
+  const navigationKey='tk:page-entrance';
+  const isPhase=c=>['pageExit','pageEntrance'].includes(c.trigger?.type);
+  let entrance, exit, initialized=false, navigating=false, recovery;
+  const waiting=new Map();
+  function startLoad(tl,trigger){
+    const custom=trigger.start && trigger.start!=='inherit';
+    const timing=custom?trigger:transition;
+    const at=timing?.start==='complete'?1:timing?.start==='progress'?
+      Math.max(0,Math.min(1,(Number(timing.progress)||0)/100)):0;
+    let timer;
+    const run=()=>{
+      if(tl.delay()>0)timer=gsap.delayedCall(tl.delay(),()=>tl.play());
+      else tl.play();
+    };
+    if(entrance && timing?.start!=='immediate' && (entrance.paused() || entrance.totalProgress()<at)){
+      waiting.set(tl,{at,run});
+    }else run();
+    return ()=>{timer?.kill();waiting.delete(tl);};
+  }
+  function release(progress){
+    for(const [tl,entry] of waiting){
+      if(entry.at>progress)continue;
+      waiting.delete(tl);
+      entry.run();
+    }
+  }
+  function enabledHere(){
+    return !editor && transition?.enabled && conditionMatches(transition.screen,screenMatches()) &&
+      !(transition.motion && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  function phase(type,event){
+    const matches=screenMatches(), reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const group=gsap.timeline({paused:true});
+    const children=[];
+    group.data={dispose(){
+      group.revert();
+      for(const child of children){
+        child.data.releaseFlips();
+        child.data.splits.forEach(split=>split.revert());
+      }
+    }};
+    try{
+      for(const config of configs){
+        if(config.enabled===false || config.trigger?.type!==type || !conditionMatches(config.condition,matches) ||
+          (reduced && config.respectReducedMotion!==false) || Number(config.timeline?.repeat)<0)continue;
+        const nodes=triggerElements(config);
+        for(const node of config.trigger.separate?nodes:nodes.slice(0,1)){
+          const child=buildTimeline(config,node,event,matches);
+          if(!child.getChildren().length){child.data.releaseFlips();child.kill();continue;}
+          children.push(child);
+          group.add(child,0);
+          child.paused(false);
+        }
+      }
+      if(children.length)return group;
+    }catch(error){console.warn('[TinkerKit] Page transition skipped',error);}
+    group.data.dispose();
+    return null;
+  }
+  function onPageShow(event){
+    if(event.persisted && navigating)restoreExit();
+  }
+  function restoreExit(){
+    clearTimeout(recovery);
+    exit?.data.dispose();
+    exit=null;
+    navigating=false;
+    try{sessionStorage.removeItem(navigationKey);}catch{}
+  }
+  function follow(event){
+    if(event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !enabledHere())return;
+    const link=event.target.closest?.('a[href]');
+    if(!(link instanceof HTMLAnchorElement) || link.hasAttribute('download') || link.isContentEditable ||
+       (link.target || document.querySelector('base[target]')?.target || '_self').toLowerCase()!=='_self')return;
+    try{
+      if(!link.closest(transition.links) || (transition.exclude && link.closest(transition.exclude)))return;
+    }catch{return;}
+    let url;
+    try{url=new URL(link.href,location.href);}catch{return;}
+    if(url.origin!==location.origin || !/^https?:$/.test(url.protocol) || url.hash ||
+      url.href.split('#')[0]===location.href.split('#')[0] || /^\/(wp-admin(?:\/|$)|wp-login\.php)/.test(url.pathname))return;
+    if(navigating){event.preventDefault();return;}
+    if(!configs.some(isPhase))return;
+    if(entrance && entrance.totalProgress()<1)entrance.totalProgress(1);
+    exit=phase('pageExit',event);
+    const remember=()=>{
+      try{sessionStorage.setItem(navigationKey,JSON.stringify({url:url.href,time:Date.now()}));}catch{}
+    };
+    if(!exit){
+      if(configs.some(c=>c.trigger?.type==='pageEntrance'))remember();
+      return;
+    }
+    const navigate=()=>{
+      remember();
+      recovery=setTimeout(restoreExit,15000);
+      location.assign(url.href);
+    };
+    navigating=true;
+    event.preventDefault();
+    if(!exit.totalDuration()){exit.totalProgress(1);navigate();return;}
+    exit.eventCallback('onComplete',navigate);
+    exit.play(0);
+  }
+  function setupNavigation(){
+    if(initialized || editor || !transition?.enabled)return;
+    initialized=true;
+    document.addEventListener('click',follow);
+    window.addEventListener('pageshow',onPageShow);
+    let pending;
+    try{
+      pending=JSON.parse(sessionStorage.getItem(navigationKey));
+      sessionStorage.removeItem(navigationKey);
+    }catch{}
+    if(!enabledHere())return;
+    const nav=performance.getEntriesByType('navigation')[0];
+    if(nav && nav.type!=='navigate')return;
+    const incoming=pending?.url===location.href && Date.now()-pending.time<60000;
+    if(!incoming && !(transition.direct && !document.referrer))return;
+    entrance=phase('pageEntrance',null);
+    if(entrance && !entrance.totalDuration()){
+      entrance.totalProgress(1);
+      entrance=null;
+    }
+  }
   function init() {
     // Reveal guarded roots and create GSAP's immediateRender states in the same task,
     // before the browser has an opportunity to paint the unanimated state.
     document.documentElement.classList.remove('tv-gsap-loading');
     const enabled=configs.filter(config=>config && config.enabled!==false);
-    enabled.filter(config=>!config.menuRole && !config.sliderCard && !config.stickyHeader).forEach(register);
+    setupNavigation();
+    enabled.filter(config=>!isPhase(config) && !config.menuRole && !config.sliderCard && !config.stickyHeader).forEach(register);
+    if(entrance?.paused()){
+      const current=entrance;
+      current.eventCallback('onUpdate',()=>release(current.totalProgress()));
+      current.eventCallback('onComplete',()=>{entrance=null;release(1);});
+      release(0);
+      current.play(0);
+    }
     registerMenus(enabled.filter(config=>config.menuRole));
     startObserver();
     document.dispatchEvent(new CustomEvent('tv-gsap:ready', {detail: {registry}}));
@@ -672,7 +807,7 @@
     const known = new Map();
     for (const config of configs) {
       const selector = config?.trigger?.selector;
-      if (!selector || config.enabled === false || config.sliderCard || config.stickyHeader || known.has(selector)) continue;
+      if (!selector || isPhase(config) || config.enabled === false || config.sliderCard || config.stickyHeader || known.has(selector)) continue;
       known.set(selector, new WeakSet(safeQuery(document, selector)));
     }
     if (!known.size) return;
@@ -736,6 +871,15 @@
       });
     },
     destroy() {
+      if(!rebuilding){
+        if(initialized){
+          document.removeEventListener('click',follow);
+          window.removeEventListener('pageshow',onPageShow);
+          if(navigating)restoreExit();
+          initialized=false;
+        }
+        entrance?.data.dispose();entrance=null;waiting.clear();
+      }
       if (scanFrame != null) {
         window.cancelAnimationFrame(scanFrame);
         scanFrame = null;

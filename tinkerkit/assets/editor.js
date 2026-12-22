@@ -22,7 +22,7 @@
   const methods = ['to','from','fromTo','set','flip'];
   const defaults = () => ({
     enabled:true, respectReducedMotion:true, condition:'all', preventFouc:false, foucSelector:'',
-    trigger:{type:'load',selector:'',separate:false,reverseOnLeave:true,hoverFallback:'none'},
+    trigger:{type:'load',selector:'',separate:false,reverseOnLeave:true,hoverFallback:'none',start:'inherit',progress:50},
     timeline:{delay:0,repeat:0,repeatDelay:0,yoyo:false},
     scrollTrigger:{start:'top 80%',end:'bottom 20%',toggleActions:'play none none reverse',scrub:false}, steps:[]
   });
@@ -143,15 +143,17 @@
     doc.addEventListener('click',choose,true);
     message('Click an element to use its selector on the page.');
   }
+  const labels={load:'Page Load',pageExit:'Page Exit',pageEntrance:'Page Entrance',inherit:'Inherit from Page Transitions',
+    immediate:'Immediately',begin:'When page entrance begins',complete:'When page entrance completes',progress:'At entrance progress (%)'};
   function field(path,label,options,extra='') {
     const value = path.split('.').reduce((o,k)=>o?.[k],model());
     const attr = `data-path="${path}" ${extra}`;
     if (options === 'check') return `<label class="check"><input type="checkbox" ${attr} ${value?'checked':''}>${label}</label>`;
-    const input = Array.isArray(options) ? `<select ${attr}>${options.map(v=>`<option value="${esc(v)}" ${value===v?'selected':''}>${esc(v || 'None')}</option>`).join('')}</select>`
+    const input = Array.isArray(options) ? `<select ${attr}>${options.map(v=>`<option value="${esc(v)}" ${value===v?'selected':''}>${esc(labels[v] || v || 'None')}</option>`).join('')}</select>`
       : `<input type="${options || 'text'}" step="any" ${attr} value="${esc(value)}">`;
     return `<label>${label}${input}</label>`;
   }
-  const model = () => ({item,c:item.config,t:item.config.trigger,s:step(),a:item.config.timeline,r:item.config.scrollTrigger});
+  const model = () => ({item,c:item?.config,t:item?.config.trigger,s:item&&step(),a:item?.config.timeline,r:item?.config.scrollTrigger,p:library.transitions});
   const check = (path,label) => field(path,label,'check');
   const num = (path,label) => field(path,label,'number');
   const scopes = {
@@ -220,7 +222,9 @@ Back: data-menu-back="products"</pre>
         'Plays past the viewport’s scroll offset and reverses above it.')+' Use trigger | &amp; for the header or children | .logo for elements inside it. Use position 0 to animate them together. Scroll in Live to test. Publish both Sticky Header and this timeline.</p>' :
       item.config.sliderCard ? '<p>Slider · '+esc(item.config.sliderCard.id)+' · '+esc(item.config.sliderCard.viewport)+'</p><p>Each card is its own trigger. The timeline plays to the Bricks design on activation and reverses on exit. Use trigger | &amp; for the card or children for its contents. Live follows the canvas viewport and slider inheritance. Publish both the slider and this timeline.</p>' :
       item.config.menuRole ? '<p>Menu Builder · '+esc(item.config.menuSet)+' · '+esc(item.config.menuRole)+' · Managed click interaction. Edit the animation steps below.</p>' :
-      field('t.type','Event',['load','hover','click','scroll','dblclick','focus','custom','manual']) +
+      field('t.type','Event',['load','pageExit','pageEntrance','hover','click','scroll','dblclick','focus','custom','manual']) +
+      (t.type==='load'?startFields('t'):'')+
+      (['pageExit','pageEntrance'].includes(t.type)?'<p>Enable Page Transitions in the workspace. Use document scope to target any element. Leave the trigger selector blank for the whole document. Exit runs before navigation; entrance runs on the destination.</p>':'')+
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
       check('t.separate','Handle triggers separately')) +
       selectorHelp() +
@@ -363,6 +367,37 @@ Back: data-menu-back="products"</pre>
     collapsed.delete(moving.folder);
     moving=null;mark();list();
   });
+  function startFields(prefix){
+    const global=prefix==='p', p=library.transitions, local=global?p:item.config.trigger;
+    const options=['immediate','begin','complete','progress'];
+    if(!global)options.unshift('inherit');
+    return field(prefix+'.start',global?'Default Page Load timing':'Start animation',options)+
+      (local.start==='progress'?field(prefix+'.progress','Entrance progress (%)','number','min="0" max="100"'):'')+
+      (local.start==='inherit'?'<p>Default: '+(p.start==='progress'?esc(p.progress)+'% of entrance':labels[p.start])+'.</p>':'')+
+      '<p>Without an entrance, Page Load runs normally. Timeline delays start after the selected point.</p>';
+  }
+  const phases=['pageExit','pageEntrance'];
+  const phaseItem=type=>library.items.find(i=>i.config.trigger.type===type);
+  function transitionsScreen(){
+    return '<h3>Page Transitions</h3>'+check('p.enabled','Enable transitions')+
+      field('p.links','Link selector')+field('p.exclude','Exclude links or ancestors')+field('p.screen','Screen',screens)+
+      check('p.direct','Play entrance on direct visits')+check('p.motion','Respect reduced motion')+
+      '<h3>Page Load timelines</h3>'+startFields('p')+
+      '<h3>GSAP Visual</h3><p>Generate editable fade drafts targeting #brx-content. Publish each timeline and save. No overlay is required.</p>'+
+      (phases.some(type=>!phaseItem(type))?button('generate-pages','Generate GSAP timelines','accent'):'')+
+      phases.filter(phaseItem).map(type=>button('open-phase:'+type,'Edit '+labels[type])).join('')+
+      '<p>Matching timelines play together. Progress uses the longest entrance, including delays. Use Play to preview in Bricks and test links on the frontend.</p>';
+  }
+  function generatePages(){
+    const folder='Page Transitions';
+    const drafts=phases.filter(type=>!phaseItem(type)).map(type=>normalize({id:id(),folder,title:labels[type],status:'draft',
+      config:{trigger:{type},steps:[{name:'Fade content',position:0,method:type==='pageExit'?'to':'from',
+        targets:[{scope:'document',selector:'#brx-content'}],toVars:{opacity:0,duration:0.6,ease:'expo.out'}}]}}));
+    if(!library.folders.includes(folder))library.folders.push(folder);
+    library.items.unshift(...drafts);
+    filter='';collapsed.delete(folder);mark();showModule('visual');
+    message('Publish your transition drafts and Save to use them.');
+  }
   let headerPreview=false;
   const headerItems=role=>library.items.filter(i=>i.config.stickyHeader && (!role||i.config.stickyHeader===role));
   const publishedHeader=role=>headerItems(role).filter(i=>i.status==='publish' && i.config.enabled);
@@ -498,6 +533,7 @@ Back: data-menu-back="products"</pre>
         <section class="fields">${home?`
           <h3>Tools</h3>
           <button class="module" data-act="visual"><b>◫</b><span>GSAP Visual<small>${library.items.length} timelines · Motion editor</small></span>›</button>
+          <button class="module" data-act="transitions"><b>⇢</b><span>Page Transitions<small>Navigation &amp; entrance timing</small></span>›</button>
           <button class="module" data-act="menus"><b>☰</b><span>Menu Builder<small>Desktop panels &amp; mobile navigation</small></span>›</button>
           <button class="module" data-act="header"><b>↕</b><span>Sticky Header<small>Sticky positioning &amp; scroll states</small></span>›</button>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
@@ -506,8 +542,8 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="sticky"><b>▧</b><span>Sticky Backgrounds<small>Fixed Bricks images on mobile</small></span>›</button>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:['backgrounds','buttons','sticky'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.23.0</small></footer></aside>`;
+          `:moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.24.0-beta.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -656,6 +692,7 @@ Back: data-menu-back="products"</pre>
     link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   async function action(key) {
+    if(key.startsWith('open-phase:'))return openTimeline(phaseItem(key.split(':')[1]));
     if(key.startsWith('fx-'))return effects.action(key);
     if(key.startsWith('pin-')) {reset();return hotspots.action(key);}
     if(key.startsWith('slider-')) {reset();return sliders.action(key);}
@@ -669,6 +706,8 @@ Back: data-menu-back="products"</pre>
     }
     switch(key) {
       case 'sticky':case 'backgrounds':case 'buttons':case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
+      case 'transitions':return showModule(key);
+      case 'generate-pages':return generatePages();
       case 'header-timeline':return generateHeader();
       case 'header-hide-timeline':return generateHeader('hide');
       case 'header-pick':return pick(null,selector=>{setHeaderSelector(selector);mark();render();previewHeader();});
@@ -684,6 +723,7 @@ Back: data-menu-back="products"</pre>
         try {
           library=await request(); library.items.forEach(normalize);
           library.folders ||= [];
+          library.transitions ||= {enabled:false,links:'a[href]',exclude:'.no-transition, #wpadminbar',screen:'all',direct:false,motion:true,start:'progress',progress:50};
           library.sliders ||= [];
           library.header ||= {published:false,selector:'#brx-header',sticky:true,hide:true,visualHide:true,hideOffset:150,offset:40,top:'',scrolled:'',duration:.5,ease:'expo.out'};
           library.effects ||= [];
@@ -705,6 +745,13 @@ Back: data-menu-back="products"</pre>
         $('.rows').prepend(holder);rename(holder,true);return;
       }
       case 'save': {
+        const p=library.transitions;
+        if(!p.links.trim())throw Error('Enter a transition link selector.');
+        try{document.querySelector(p.links);if(p.exclude.trim())document.querySelector(p.exclude);}
+        catch{throw Error('Check the transition link and exclude selectors.');}
+        for(const t of [p,...library.items.map(i=>i.config.trigger).filter(t=>t.type==='load' && t.start==='progress')]){
+          if(!Number.isFinite(t.progress)||t.progress<0||t.progress>100)throw Error('Enter an entrance percentage from 0 to 100.');
+        }
         if(publishedHeader(true).length>1 || publishedHeader('hide').length>1)throw Error('Publish only one scroll and one hide/reveal timeline for Sticky Header.');
         if(publishedHeader('hide').length)library.header.visualHide=true;
         if(library.header.published)validateHeader();
@@ -824,6 +871,11 @@ Back: data-menu-back="products"</pre>
   });
   app.addEventListener('input',e=>{
     const el=e.target;
+    if(el.dataset.path?.startsWith('p.')){
+      const key=el.dataset.path.slice(2);
+      library.transitions[key]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
+      mark();if(key==='start')render();return;
+    }
     if(el.dataset.fx||el.dataset.swatch)return effects.input(el);
     if(el.dataset.header)return headerInput(el);
     if(el.dataset.slider)return sliders.input(el);
@@ -871,7 +923,7 @@ Back: data-menu-back="products"</pre>
       step()[k]=values;
     }
     mark();
-    if(['t.type','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
+    if(['t.type','t.start','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
     else tracks();
     if(path==='t.selector'||path?.startsWith('s.targets.'))inspect();
   });
