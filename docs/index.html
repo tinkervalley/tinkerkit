@@ -3,58 +3,123 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TinkerKit — Motion and interactions for Bricks</title>
-<meta name="description" content="Try GSAP Visual, Menu Builder, Sliders and Image Hotspots. Download TinkerKit by Tinker Valley for WordPress and Bricks.">
+<title>TinkerKit — Learn GSAP as you build in Bricks</title>
+<meta name="description" content="Build page transitions, sliders, menus and hotspot tours with your own Bricks layouts. Open the GSAP timelines to see how the motion works.">
 <link rel="stylesheet" href="site.css">
-<script defer src="gsap.min.js"></script><script defer src="site.js"></script>
 </head>
 <body>
 <header>
-<a class="brand" href="./"><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M0 1h24v8H0zm10 11h26v8H10zM5 23h15v8H5z"/></svg>TinkerKit</a>
-<nav aria-label="Main"><a href="#install">Installation</a><a href="https://github.com/tinkervalley/tinkerkit">GitHub <svg viewBox="0 0 20 20"><path d="M4 16 16 4M5 4h11v11"/></svg></a></nav>
-<a class="download" href="https://github.com/tinkervalley/tinkerkit/releases/latest/download/tinkerkit.zip">Download ZIP <svg viewBox="0 0 20 20"><path d="M10 1v12m-5-5 5 5 5-5M3 13v5h14v-5"/></svg></a>
+  <a class="brand" href="./"><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M0 1h24v8H0zm10 11h26v8H10zM5 23h15v8H5z"/></svg>TinkerKit</a>
+  <nav aria-label="Main"><a href="#gsap">GSAP Visual</a><a href="#sliders">Sliders</a><a href="#tools">More tools</a><a href="#install">Installation</a></nav>
+  <a class="button" href="https://github.com/tinkervalley/tinkerkit/releases/latest/download/tinkerkit.zip">Download ZIP <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1v12m-5-5 5 5 5-5M3 13v5h14v-5"/></svg></a>
 </header>
 <main>
-<div class="intro">
-<h1>Motion for Bricks<span>.</span></h1>
-<p>Animate your own layouts, build menus and turn containers into sliders or hotspot tours. One WordPress plugin, right inside Bricks.</p>
-</div>
-<section aria-label="Interactive tool demos" id="studio">
-<div class="tabs" role="group" aria-label="Choose a demo">
-<button aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 5h12M8 12h13M4 19h8" stroke-width="4"/></svg>GSAP Visual</button>
-<button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 12h10M3 19h10m3-8 4 4-4 4"/></svg>Menu Builder</button>
-<button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M1 5h5v14H1m22-14h-5v14h5M9 5h6v14H9z"/></svg>Sliders</button>
-<button aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Image Hotspots</button>
-</div>
-<div class="stage">
-<div class="demo" id="motion">
-<svg id="wave" viewBox="0 0 1200 350" role="img" aria-label="A wave of colored looping forms"></svg>
-<div class="transport">
-<button class="round" id="play" aria-label="Play animation"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" fill="currentColor"/></svg></button>
-<output id="clock" for="time">0.00s</output>
-<label class="rail"><input id="time" aria-label="Scrub the animation" type="range" min="0" max="300" value="0"></label>
-<span>3.00s</span>
-<button id="replay" aria-label="Replay animation"><svg viewBox="0 0 24 24"><path d="M3 4v7h7M3 11a9 9 0 1 1 2 7"/></svg></button>
-</div>
-</div>
-<div class="demo" id="menu" hidden>
-<div class="sample"><div class="bar"><strong>Forma</strong><button id="opener" aria-expanded="false">Collection <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></div>
-<div id="collection" hidden><button data-art="0">Orbit</button><button data-art="1">Fold</button><button data-art="2">Bloom</button></div>
-</div>
-</div>
-<div class="demo" id="slider" hidden><div id="track"></div><div class="arrows"><button class="round" aria-label="Previous slide"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><button class="round" aria-label="Next slide"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></div></div>
-<div class="demo" id="spots" hidden><div id="map"><button aria-pressed="true">1</button><button aria-pressed="false">2</button><button aria-pressed="false">3</button></div><strong aria-live="polite" id="note">Orbit · concentric rings</strong></div>
-</div>
-<div id="caption" aria-live="polite"><strong>Drag the playhead</strong><span>Scrub a GSAP timeline to see how stagger changes the motion of each shape.</span></div>
-</section>
-<section id="install">
-<h2>Install TinkerKit<span>.</span></h2>
-<div><p>For Bricks on WordPress 6.2 or newer, with PHP 7.4 or newer.</p>
-<ol><li>Back up your site. If you use GSAP Visual, GSAP Animator or Bricks Menu Helper, export your timelines and deactivate those plugins first.</li>
-<li><a href="https://github.com/tinkervalley/tinkerkit/releases/latest/download/tinkerkit.zip">Download the plugin ZIP</a>. In WordPress, go to Plugins → Add Plugin → Upload Plugin, then install and activate TinkerKit.</li>
-<li>Open Bricks as an administrator and click the timeline icon in the top toolbar. Save your TinkerKit changes separately from the page.</li></ol>
-<a href="https://github.com/tinkervalley/tinkerkit#readme">Read the setup guide</a></div>
-</section>
+  <div class="hero">
+    <div>
+      <p class="label">A WordPress plugin for Bricks</p>
+      <h1>Build in Bricks.<br>Think in <em>GSAP.</em></h1>
+      <p class="lead">Design the elements yourself. Let TinkerKit build the timeline, then open it up and see exactly how the motion works.</p>
+      <a class="button" href="#gsap">Explore the toolkit <span aria-hidden="true">↓</span></a>
+      <a class="github" href="https://github.com/tinkervalley/tinkerkit">GitHub ↗</a>
+    </div>
+    <img src="motion.svg" width="620" height="520" alt="">
+  </div>
+
+  <section id="gsap">
+    <div class="intro">
+      <div><p class="label">01 / GSAP Visual</p><h2>Learn by taking the timeline apart.</h2></div>
+      <p>Open a generated timeline in Bricks. Scrub through it, change the ease to <code>expo.out</code> or edit a <code>fromTo</code> animation. Try setting the next animation’s position to <code>&lt;</code> to start them together, then <code>&gt;</code> to play them in sequence.</p>
+    </div>
+    <div class="split">
+      <figure>
+        <figcaption>Entrance sequence <span>1.2s</span></figcaption>
+        <div class="tracks" aria-hidden="true">
+          <div class="scale"><span>0s</span><strong>0.6s</strong><span>1.2s</span></div>
+          <div class="bar">Page Entrance</div>
+          <div class="bar second">Hero title</div>
+          <div class="bar third">Hero copy</div>
+        </div>
+        <div class="setting">Start Page Load <b>50% into entrance</b></div>
+      </figure>
+      <div>
+        <h3>Reveal the page and the hero together.</h3>
+        <p>Set Page Load timelines to start 50% into Page Entrance. With a 1.2-second reveal, the hero starts at 0.6 seconds. Shorten the reveal and the hero follows automatically.</p>
+        <p>Set it once across the site or override it per timeline. Pages without an entrance keep their normal timing.</p>
+        <p><strong>Prevent the first-frame flash.</strong> Use <b>Apply initial styles</b> to put your overlay in its starting position before the browser paints the new page.</p>
+      </div>
+    </div>
+    <div class="split details">
+      <article>
+        <h3>Zoom into the spot they tapped.</h3>
+        <p>Scale the page on exit with <code>transformOrigin: click</code>. On entrance, use <code>previousClick</code> so the next page opens from that same relative spot.</p>
+        <dl>
+          <dt>click</dt><dd>Exact tap or click</dd>
+          <dt>clickCenter</dt><dd>Centre of the clicked link or button</dd>
+          <dt>triggerCenter</dt><dd>Centre of the trigger, like the whole card</dd>
+          <dt>previousClick</dt><dd>Last navigation point in the new viewport</dd>
+        </dl>
+      </article>
+      <article>
+        <h3>One timeline for every menu panel.</h3>
+        <p>Give Products a <code>data-target-menu="products"</code> attribute. Handle each trigger separately and use document scope for the panel. TinkerKit reads the value from whichever link was clicked.</p>
+        <div class="snippet">
+          <small>Click trigger</small><code>[data-target-menu]</code>
+          <small>Panel selector</small><code>[data-menu="<em>{trigger.targetMenu}</em>"]</code>
+          <small>Reverse selector</small><code>[data-menu-back="<em>{trigger.targetMenu}</em>"]</code>
+        </div>
+        <p>The Products link now opens <code>[data-menu="products"]</code>. Use <code>services</code> on the next link, panel and back button. The same timeline handles both menus.</p>
+      </article>
+    </div>
+  </section>
+  <section id="sliders" class="split">
+    <div>
+      <p class="label">02 / Sliders</p>
+      <h2>From grid to slider in 30 seconds.</h2>
+      <p>A direct replacement for the Bricks Nestable Slider. Keep your cards, query loop, spacing and styles. No second layout to maintain.</p>
+      <ol>
+        <li>Design a four-card grid in Bricks.</li>
+        <li>Pick its parent container in Sliders. Leave desktop off.</li>
+        <li>Set mobile to <b>1.2 cards</b>. The peek at the next card tells visitors they can swipe.</li>
+      </ol>
+      <p>Choose snap or free scroll, connect your own arrows or turn on a continuous ticker. Want the inactive cards to shrink? Send that animation to GSAP Visual and edit the timeline.</p>
+    </div>
+    <figure class="cards">
+      <figcaption>Desktop <span>Native grid</span></figcaption>
+      <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <figcaption>Mobile <span>1.2 cards</span></figcaption>
+      <div class="mobile" aria-hidden="true"><i></i><i></i></div>
+    </figure>
+  </section>
+
+  <section id="tools">
+    <p class="label">03 / More tools</p>
+    <h2>Keep the design in Bricks.</h2>
+    <div class="tools">
+      <article><h3>Menu Builder</h3><p>Group WordPress links under headings and design each group with Bricks query loops. Use the same menu for a desktop mega menu and a mobile drill-down, with separate animations for each.</p></article>
+      <article><h3>Image Hotspots</h3><p>Turn a background photo into a guided product tour. Pins follow the image as it crops. On a phone, pan and zoom to each detail while your own heading and caption update.</p></article>
+      <article><h3>Sticky Header</h3><p>Shrink the logo after 60 pixels of scrolling, hide the header further down and bring it back on scroll up. Edit appearance and movement on separate timelines.</p></article>
+      <article><h3>Forms</h3><p>Let visitors pick a service by tapping a card. Design one choice with an image, name and price, then repeat it with a Bricks query loop.</p></article>
+      <article><h3>Buttons</h3><p>Give your existing buttons a shared class. Add a ripple, mask the label or move your own SVG arrow from one side to the other on hover.</p></article>
+      <article><h3>Backgrounds</h3><p>Reveal a drafting grid under the cursor or build a gradient with your site’s colour variables. Set each stop’s opacity independently so it still works when the theme changes.</p></article>
+    </div>
+  </section>
+  <section id="install" class="split">
+    <div>
+      <p class="label">04 / Installation</p>
+      <h2>Open TinkerKit in Bricks.</h2>
+      <p>Requires Bricks, WordPress 6.2+ and PHP 7.4+.</p>
+      <a class="button" href="https://github.com/tinkervalley/tinkerkit/releases/latest/download/tinkerkit.zip">Download ZIP ↓</a>
+    </div>
+    <div>
+      <ol>
+        <li>Back up your site. If you use GSAP Visual, GSAP Animator or Bricks Menu Helper, export your timelines and deactivate those plugins first.</li>
+        <li>In WordPress, go to Plugins → Add Plugin → Upload Plugin. Install the ZIP and activate TinkerKit.</li>
+        <li>Open Bricks as an administrator and click the timeline icon in the top toolbar. Save your TinkerKit changes separately from the page.</li>
+      </ol>
+      <a href="https://github.com/tinkervalley/tinkerkit#readme">Read the setup guide ↗</a>
+    </div>
+  </section>
 </main>
 <footer><strong>TinkerKit by Tinker Valley</strong><a href="https://github.com/tinkervalley/tinkerkit/releases">Releases</a><a href="https://github.com/tinkervalley/tinkerkit">GitHub</a></footer>
-</body></html>
+</body>
+</html>

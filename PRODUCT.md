@@ -11,7 +11,7 @@ Static HTML, CSS and JavaScript on GitHub Pages in the WordPress plugin reposito
 Bricks designers evaluating whether TinkerKit fits their WordPress projects.
 
 ## Product Purpose
-Show the four tools in action and offer a direct installable ZIP.
+Explain how designers can learn GSAP through editable timelines, extend their Bricks layouts and download the installable ZIP.
 
 ## Positioning
 One Bricks toolbar workspace adds GSAP Visual, Menu Builder, Sliders and Image Hotspots while the designer keeps control of layout and styling in Bricks.
@@ -20,7 +20,7 @@ One Bricks toolbar workspace adds GSAP Visual, Menu Builder, Sliders and Image H
 Evaluate on desktop or phone. Install in WordPress and configure in the Bricks editor.
 
 ## Capabilities and Constraints
-The public site demonstrates interactions. It does not run WordPress. Ship the release asset, not the source archive.
+The public site uses static worked examples, not interactive demos. Ship the release asset, not the source archive.
 
 ## Brand Commitments
 TinkerKit by Tinker Valley.
@@ -29,4 +29,4 @@ TinkerKit by Tinker Valley.
 README.md, tinkerkit/assets, tests and GitHub releases. No endorsements or adoption metrics supplied.
 
 ## Product Principles
-Show working interactions. Respect the designer's control. Keep installation and updates clear.
+Show concrete settings and their results. Respect the designer's control. Keep installation and updates clear.
