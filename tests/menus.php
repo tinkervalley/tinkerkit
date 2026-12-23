@@ -214,6 +214,15 @@ foreach (array('dotField','topography','crosshair','vectors','edgeGlow') as $tex
 $row['dotMode']='Invalid';
 check_value(TinkerValley\Kit\clean_effects(array($row)),false);
 
+$border=array_merge($grid,array('kind'=>'borders','effect'=>'profile','palette'=>array('var(--ink)','#ffffff'),
+	'blur'=>22,'offsetX'=>0,'offsetY'=>-8,'period'=>4,'glowAngle'=>115,'breathe'=>true,'follow'=>true));
+$savedBorder=TinkerValley\Kit\clean_effects(array($border))[0];
+check_value($savedBorder['offsetY'],-8.0);
+check_value($savedBorder['follow'],true);
+check_value($savedBorder['palette'],$border['palette']);
+$border['blur']=-10;
+check_value(TinkerValley\Kit\clean_effects(array($border)),false);
+$grid['trigger']='always';
 $waves=array_merge($grid,array('effect'=>'grainWaves','palette'=>array_fill(0,32,'var(--ink)')));
 check_value(TinkerValley\Kit\clean_effects(array($waves))[0]['palette'],$waves['palette']);
 $positions=array_merge($waves,array('palette'=>array('red','blue','green'),'stopPositions'=>array(0,37.5,100)));

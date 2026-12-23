@@ -6,6 +6,7 @@ function clean_effects( $rows ) {
 	if ( ! is_array( $rows ) ) return false;
 	$types = array(
 		'sticky'=>array( 'fixed' ),
+		'borders'=>array( 'profile','box' ),
 		'backgrounds'=>array( 'mesh','waves','grainWaves','bloom','aurora','dots','dotField','crosshair','vectors','topography','edgeGlow','drafting','lines','particles','spotlight','rays','beam','tiles','pulse','diamond','cubes','grain','glass','shader' ),
 		'buttons'=>array( 'arrowSlide','arrowUp','arrowCircle','arrowRotate','arrowLong','arrowDouble','arrowDrop','arrowBox','arrowSwitch','arrow','mask','ripple','edge','center','twin','wave','rings','bubble','dot','dotGrow','dotswap','flip','flipDown','flipSide','reel','marquee','marqueeBack','blur','split','prism','prismSide','sweep','anyside','pixels','stripes','strip','layers','rainbow','crystal','micro','shine','outline','lift','press','magnet','stretch','glow','soft','nudge' ),
 	);
@@ -28,6 +29,15 @@ function clean_effects( $rows ) {
 			if ( ! in_array( $height, array( 'lvh', 'svh' ), true ) ) return false;
 			$out[] = array_intersect_key( $item, array_flip( array( 'kind', 'effect', 'published', 'name', 'selector' ) ) ) + array( 'screen'=>$screen, 'viewportHeight'=>$height );
 			continue;
+		}
+		if ( 'borders' === $kind ) {
+			if ( empty( $row['palette'] ) ) return false;
+			foreach ( array( 'follow','hoverOnly','breathe' ) as $flag ) $item[$flag] = ! empty( $row[$flag] );
+			foreach ( array( 'blur'=>array(0,120),'offsetX'=>array(-200,200),'offsetY'=>array(-200,200),'period'=>array(.2,60),'glowAngle'=>array(-360,360) ) as $key=>$bounds ) {
+				$value = $row[$key] ?? null;
+				if ( ! is_numeric($value) || ! is_finite((float)$value) || $value<$bounds[0] || $value>$bounds[1] ) return false;
+				$item[$key] = (float)$value;
+			}
 		}
 		if ( isset($row['palette']) ) {
 			if ( ! is_array($row['palette']) || count($row['palette'])<2 ) return false;
@@ -79,7 +89,7 @@ function clean_effects( $rows ) {
 			'arrowSide'=>array( 'after','before' ),
 			'arrowSize'=>array( 'small','medium','large' ),
 			'direction'=>array( 'left','right','top','bottom' ),
-			'trigger'=>array( 'pointer','scroll','click','ambient' ),
+			'trigger'=>array( 'pointer','scroll','click','ambient','always' ),
 			'texture'=>array( 'generated','background','image','url' ),
 		) as $key=>$choices ) {
 			$value = $row[$key] ?? $choices[0];

@@ -14,6 +14,22 @@ const assert=require('node:assert/strict');
       TVKitEffects.apply([r],e=>{throw Error(e)});
     },[kind,effect]);
     const types=await page.evaluate(()=>TVKitEffects.types);
+    await page.evaluate(()=>{
+      const box=document.querySelector('.box');
+      box.style.backgroundImage='url("data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=")';
+      box.style.backgroundSize='cover';
+      TVKitEffects.apply([{...TVKitEffects.defaults('borders'),selector:'.box',follow:true,hoverOnly:true}]);
+    });
+    const border=page.locator('[data-tke-layer="border"]');
+    assert.equal(await border.evaluate(el=>el.style.opacity),'0');
+    await page.mouse.move(80,90);
+    assert.equal(await border.evaluate(el=>el.style.opacity),'0.75');
+    assert.equal(await border.evaluate(el=>el.firstChild.firstChild.style.maskSize),'cover');
+    assert.match(await border.evaluate(el=>el.firstChild.style.animation),/tk-breathe/);
+    await page.mouse.move(800,600);
+    assert.equal(await border.evaluate(el=>el.style.opacity),'0');
+    await page.evaluate(()=>TVKitEffects.reset());
+    assert.equal(await border.count(),0);
     for(const effect of Object.keys(types.backgrounds)){
       if(['shader','drafting','grainWaves',...await page.evaluate(()=>TVKitEffects.textures)].includes(effect) && !await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){console.log('WebGL unavailable');continue;}
       await set('backgrounds',effect);
@@ -40,6 +56,14 @@ const assert=require('node:assert/strict');
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('canvas')).opacity==='0');
     }
     if(await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){
+      await page.evaluate(()=>TVKitEffects.apply([{...TVKitEffects.defaults('backgrounds'),selector:'.box',
+        effect:'drafting',trigger:'always',gridParams:{u_radius:60}}]));
+      await page.waitForFunction(()=>{
+        const canvas=document.querySelector('canvas');
+        const gl=canvas.getContext('webgl'),pixel=new Uint8Array(4);
+        gl.readPixels(14,110,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        return pixel[3]>0;
+      },null,{timeout:3000});
       const presets=await page.evaluate(()=>TVKitEffects.textures.flatMap(effect=>
         effect==='dotField'?TVKitEffects.dotModes.map(dotMode=>({effect,dotMode})):[{effect}]));
       for(const preset of presets){

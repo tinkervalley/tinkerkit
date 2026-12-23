@@ -3,7 +3,7 @@ window.TVKitEffectsEditor=({app,esc,button,canvas,mark,render,library,message,pi
   let kind,row,preview=false,clean=[],timer,samples;
   const rows=()=>library().effects;
   const items=()=>rows().filter(r=>r.kind===kind);
-  const title=()=>kind==='sticky'?'Sticky Backgrounds':kind==='buttons'?'Buttons':'Backgrounds';
+  const title=()=>kind==='borders'?'Borders':kind==='sticky'?'Sticky Backgrounds':kind==='buttons'?'Buttons':'Backgrounds';
   const api=()=>canvas()?.contentWindow.TVKitEffects;
   function stop(){
     clearTimeout(timer);
@@ -52,6 +52,7 @@ My background idea: `;
     }catch(e){return '<p role="alert">'+esc(e.message)+'</p>';}
   }
   function redraw(){
+    if(preview&&row.kind==='borders'){clearTimeout(timer);timer=setTimeout(show,100);return;}
     if(preview)canvas()?.contentWindow.dispatchEvent(new Event('tk:shader-change'));
   }
   const positions=()=>row.stopPositions||fx.paletteFor(row).map((_,i,list)=>Math.round(i*1000/(list.length-1))/10);
@@ -146,13 +147,14 @@ My background idea: `;
     if(module!==kind){stop();kind=module;row=null;}
     cancelAnimationFrame(samples);
     clean.splice(0).forEach(fn=>fn());
-    const bg=kind==='backgrounds';
+    const border=kind==='borders';
+    const bg=kind==='backgrounds'||border;
     const sticky=kind==='sticky';
-    if(!row)return '<h3>'+title()+'</h3>'+button('fx-new',sticky?'+ Section':bg?'+ Background':'+ Button style','accent')+
-      '<p>'+(sticky?'Choose a section with a Bricks background image. Set Attachment to Fixed in Bricks for desktop. TinkerKit handles mobile.':bg?'Stack layers by targeting the same selector. Later layers appear on top.':'Target existing Bricks buttons by class. The first matching style wins.')+'</p>'+
+    if(!row)return '<h3>'+title()+'</h3>'+button('fx-new',border?'+ Border':sticky?'+ Section':bg?'+ Background':'+ Button style','accent')+
+      '<p>'+(border?'Add light around a transparent background image or the container itself.':sticky?'Choose a section with a Bricks background image. Set Attachment to Fixed in Bricks for desktop. TinkerKit handles mobile.':bg?'Stack layers by targeting the same selector. Later layers appear on top.':'Target existing Bricks buttons by class. The first matching style wins.')+'</p>'+
       items().map((r,i)=>'<button class="module" data-act="fx-open-'+i+'"><span>'+esc(r.name||r.selector||'Untitled')+'<small>'+esc(fx.types[kind][r.effect])+' · '+(r.published?'Published':'Draft')+'</small></span>›</button>').join('');
     const field=(key,label,options=null)=>'<label>'+label+(options?
-      '<select data-fx="'+key+'">'+options.map(v=>'<option '+(row[key]===v?'selected':'')+'>'+v+'</option>').join('')+'</select>':
+      '<select data-fx="'+key+'">'+options.map(v=>'<option '+(row[key]===v?'selected':'')+' value="'+v+'">'+(v==='always'?'Always visible':v)+'</option>').join('')+'</select>':
       '<input data-fx="'+key+'" value="'+esc(row[key])+'">')+'</label>';
     const check=(key,label,value=row[key])=>'<label class="check"><input type="checkbox" data-fx="'+key+'" '+(value?'checked':'')+'>'+label+'</label>';
     const number=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" step="any" data-fx="'+key+'" value="'+row[key]+'"></label>';
@@ -172,7 +174,7 @@ My background idea: `;
       '<p>Preview at a matching width. Avoid transforms or filters on the section and its parents: they can make the image scroll with the section.</p><hr>'+
       button('fx-copy','Duplicate')+button('fx-remove','Delete','danger');
     const texture=fx.textures.includes(type);
-    const gradient=['edgeGlow','mesh','bloom','waves','grainWaves','aurora'].includes(type);
+    const gradient=border||['edgeGlow','mesh','bloom','waves','grainWaves','aurora'].includes(type);
     const isTile=['tiles','pulse','diamond','cubes'].includes(type);
     if(isTile){row.tileSize??=42;row.tileGap??=2;row.trailTime??=1.2;}
     if(['waves','rays','pulse','cubes'].includes(type))row.frequency??=1;
@@ -187,7 +189,7 @@ My background idea: `;
     });
     const tiles=group=>'<div class="fx-grid">'+Object.entries(group).map(([k,name])=>
       '<button type="button" class="fx-tile" aria-pressed="'+(k===type)+'" data-act="fx-type-'+k+'"><span data-sample="'+k+'">'+(bg?'':k==='arrow'?'Try <i>→</i>':'Try me')+'</span>'+name+'</button>').join('')+'</div>';
-    const grid=bg?tiles(fx.types[kind]):Object.entries(fx.groups).map(([group,presets])=>
+    const grid=border?'<div class="pair">'+Object.entries(fx.types.borders).map(([id,label])=>button('fx-type-'+id,label,id===type?'accent':'')).join('')+'</div>':bg?tiles(fx.types[kind]):Object.entries(fx.groups).map(([group,presets])=>
       '<details class="fx-group" '+(presets[type]?'open':'')+'><summary>'+group+' · '+Object.keys(presets).length+'</summary>'+tiles(presets)+'</details>').join('');
     let html=intro+
       '<h3>Effect</h3>'+grid+'<h3>Appearance</h3>';
@@ -218,10 +220,19 @@ My background idea: `;
       if(type==='drafting'||type==='shader')html+='<p>Use #RRGGBB or a live CSS variable like var(--color-ink).</p>';
       if(isTile)html+='<div class="pair">'+number('tileSize','Tile size (px)',8,240)+number('tileGap','Gap (px)',0,32)+'</div>'+number('trailTime','Fade time (s)',.1,8);
       if(['waves','rays','pulse','cubes'].includes(type))html+=number('frequency','Frequency',.1,10);
-      html+=field('blend','Blend mode',['normal','screen','multiply','overlay','soft-light','difference'])+
+      if(border){
+        html+='<p>'+(type==='profile'?'Use one transparent PNG or WebP background on the target. The glow follows its silhouette.':'Follow the container outline and corner radius.')+' Keep overflow visible for an outer glow.</p>'+
+          '<div class="pair">'+number('glowAngle','Angle (°)',-360,360)+number('opacity','Opacity',0,1)+'</div>'+
+          number('blur','Shadow blur (px)',0,120)+
+          '<div class="pair">'+number('offsetX','Offset X',-200,200)+number('offsetY','Offset Y',-200,200)+'</div>'+
+          '<h3>Motion</h3>'+check('breathe','Breathe')+
+          (row.breathe?number('period','Breath duration (s)',.2,60):'')+
+          check('follow','Follow pointer')+check('hoverOnly','Only show on hover')+
+          (row.follow||row.hoverOnly?field('source','Interaction selector (optional)'):'');
+      }else html+=field('blend','Blend mode',['normal','screen','multiply','overlay','soft-light','difference'])+
         '<div class="pair">'+number('opacity','Opacity',0,1)+number('scale','Scale',.1,5)+'</div>'+
-        '<h3>Motion</h3>'+field('trigger','Interaction',['pointer','click','scroll','ambient'])+
-        (row.trigger!=='ambient'?field('source','Interaction selector (optional)'):'')+
+        '<h3>Motion</h3>'+field('trigger','Interaction',['pointer','click','scroll','ambient','always'])+
+        (row.trigger==='always'?'<p>Visible without pointer input. Set Speed to 0 to freeze motion.</p>':row.trigger!=='ambient'?field('source','Interaction selector (optional)'):'')+
         (row.trigger==='pointer'?check('hideOnLeave','Hide when pointer leaves',row.hideOnLeave??type==='drafting')+'<p>Start hidden and fade out when the pointer leaves the interaction area.</p>':'')+
         '<div class="pair">'+(type==='drafting'&&row.trigger!=='ambient'?'':number('speed','Speed',0,5))+number('strength','Strength',0,3)+'</div>'+
         (['lines','particles','dots','spotlight','beam','rays','pulse','cubes'].includes(type)?number('radius','Radius (px)',10,1200):'')+
@@ -383,7 +394,7 @@ My background idea: `;
     if(el.dataset.swatch)el.nextElementSibling.value=el.value;
     if(el.previousElementSibling?.dataset.swatch && /^#[a-f0-9]{6}$/i.test(el.value))el.previousElementSibling.value=el.value;
     mark();
-    if(['layout','keepInk','forceColor','texture','trigger'].includes(key))render();
+    if(['breathe','follow','hoverOnly','layout','keepInk','forceColor','texture','trigger'].includes(key))render();
     clearTimeout(timer);timer=setTimeout(show,160);
   }
   return {stop,screen,action,input,validate};

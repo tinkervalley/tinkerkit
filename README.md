@@ -14,7 +14,15 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ## Backgrounds and Buttons
 
+### Borders
+
+Choose **Borders → + Border → Background image glow** and pick a Bricks container with one transparent background image (a same-site PNG or WebP works well). Use **Box glow** instead for the container outline. Opaque images cast a rectangular shadow. Keep overflow visible on the container and its parents to let the shadow extend outside.
+
+For a soft product glow, try 22px blur, Y offset −8px, opacity 1 and a four-second breath. Set the gradient stops to site colours such as `var(--color-accent)`. Turn off Breathe for a steady light. Follow pointer and Only show on hover work independently. Preview in canvas, then enable Publish on Save.
+
 ### Transparent textures
+
+Choose **Motion → Interaction → Always visible** to keep the texture on without pointer input. Drafting grid covers the whole section in this mode. Ambient instead moves the interaction point automatically.
 
 In **Backgrounds → + Background**, target your existing Bricks section. Keep its fill, photo or gradient in Bricks. The following WebGL presets draw only the texture. Use live CSS variables like `var(--color-ink)` for Primary and `var(--color-accent)` for Accent. For a subtle monochrome effect, use the same variable for both and set resting opacity to 0.08 and active opacity to 0.35.
 

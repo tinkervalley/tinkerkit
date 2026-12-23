@@ -628,11 +628,12 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
           <button class="module" data-act="hotspots"><b>◎</b><span>Image Hotspots<small>Interactive pins &amp; guided tours</small></span>›</button>
           <button class="module" data-act="backgrounds"><b>◒</b><span>Backgrounds<small>Animated layers &amp; shaders</small></span>›</button>
+          <button class="module" data-act="borders"><b>▢</b><span>Borders<small>Image shadows &amp; breathing glows</small></span>›</button>
           <button class="module" data-act="sticky"><b>▧</b><span>Sticky Backgrounds<small>Fixed Bricks images on mobile</small></span>›</button>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.27.0</small></footer></aside>`;
+          `:moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky','borders'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.28.0</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -794,7 +795,7 @@ Back: data-menu-back="products"</pre>
       mark();render();return;
     }
     switch(key) {
-      case 'sticky':case 'backgrounds':case 'buttons':case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
+      case 'borders':case 'sticky':case 'backgrounds':case 'buttons':case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
       case 'transitions':return showModule(key);
       case 'generate-pages':return generatePages();
       case 'header-timeline':return generateHeader();
@@ -806,7 +807,7 @@ Back: data-menu-back="products"</pre>
       case 'generate':menuBuilder.generate();return;
       case 'open':
         if (app.hidden && $('aside')) {
-          app.hidden=false;if(['backgrounds','buttons','sticky'].includes(moduleName))render();alignPanel();setActive(true);return;
+          app.hidden=false;if(['backgrounds','buttons','sticky','borders'].includes(moduleName))render();alignPanel();setActive(true);return;
         }
         busy=true;
         try {

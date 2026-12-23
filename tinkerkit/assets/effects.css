@@ -1,4 +1,13 @@
 [data-tke-host]{isolation:isolate}
+[data-tke-host]>[data-tke-layer="border-clip"]{overflow:hidden;border-radius:0;opacity:1}
+[data-tke-layer="border"]{
+  box-sizing:border-box;mask-origin:border-box,content-box;mask-clip:border-box,content-box;
+  mask-composite:exclude;transition:opacity .25s;
+}
+[data-tke-layer="border"][hidden]{display:none}
+[data-tke-layer="border"] span{display:block;width:100%;height:100%;pointer-events:none}
+[data-tke-layer="border"]>span{transition:translate .24s ease-out}
+@keyframes tk-breathe{0%,100%{opacity:.4}50%{opacity:1}}
 [data-tke-host="static"]{position:relative!important}
 [data-tke-host][data-tke-fixed]{background-image:none!important}
 [data-tke-host]>[data-tke-layer="fixed"]{
