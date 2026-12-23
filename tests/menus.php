@@ -205,6 +205,15 @@ $grid=array_merge($effect,array('effect'=>'drafting','hideOnLeave'=>true,'gridPa
 $savedGrid=TinkerValley\Kit\clean_effects(array($grid))[0];
 check_value($savedGrid['gridParams'],$grid['gridParams']);
 check_value($savedGrid['hideOnLeave'],true);
+foreach (array('dotField','topography','crosshair','vectors','edgeGlow') as $texture) {
+	$key=$texture.'Params';
+	$row=array_merge($grid,array('effect'=>$texture,'dotMode'=>'Trail',$key=>array('u_idle'=>0.23),'color'=>'var(--color-ink)'));
+	$saved=TinkerValley\Kit\clean_effects(array($row))[0];
+	foreach(array($key,'color','dotMode') as $field)check_value($saved[$field],$row[$field]);
+}
+$row['dotMode']='Invalid';
+check_value(TinkerValley\Kit\clean_effects(array($row)),false);
+
 $waves=array_merge($grid,array('effect'=>'grainWaves','palette'=>array_fill(0,32,'var(--ink)')));
 check_value(TinkerValley\Kit\clean_effects(array($waves))[0]['palette'],$waves['palette']);
 $positions=array_merge($waves,array('palette'=>array('red','blue','green'),'stopPositions'=>array(0,37.5,100)));

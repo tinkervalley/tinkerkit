@@ -63,7 +63,7 @@
 };
   const types={
     sticky:{fixed:'Fixed background'},
-    backgrounds:{mesh:'Mesh gradient',waves:'Silk waves',grainWaves:'Grain waves',bloom:'Colour bloom',aurora:'Aurora',dots:'Dot grid',drafting:'Drafting grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',rays:'Prism rays',beam:'Stage light',tiles:'Tile trail',pulse:'Pulse tiles',diamond:'Diamond tiles',cubes:'Rising cubes',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
+    backgrounds:{mesh:'Mesh gradient',waves:'Silk waves',grainWaves:'Grain waves',bloom:'Colour bloom',aurora:'Aurora',dots:'Dot grid',dotField:'Dot grid family',topography:'Topography',crosshair:'Crosshair grid',vectors:'Vector field',edgeGlow:'Edge glow',drafting:'Drafting grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',rays:'Prism rays',beam:'Stage light',tiles:'Tile trail',pulse:'Pulse tiles',diamond:'Diamond tiles',cubes:'Rising cubes',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
     buttons:Object.assign({},...Object.values(groups))
   };
   const screens={all:'all',desktop:'(min-width:992px)',tablet:'(min-width:768px) and (max-width:991px)',mobileLandscape:'(min-width:478px) and (max-width:767px)',mobilePortrait:'(max-width:477px)',mobileDown:'(max-width:767px)',aboveMobile:'(min-width:768px)',tabletDown:'(max-width:991px)'};
@@ -165,10 +165,139 @@ void main(){
   float noise=fract((seed.x+seed.y)*seed.z)-0.5;
   gl_FragColor=vec4(clamp(c.rgb+noise*u_grain,0.0,1.0)*c.a,c.a);
 }`;
-  const shaderCode=r=>r.effect==='drafting'?drafting:r.effect==='grainWaves'?grainWaves:r.shader;
-  const paramKey=r=>r.effect==='drafting'?'gridParams':r.effect==='grainWaves'?'waveParams':'params';
+  const dotModes=['Field','Magnetic','Displace','Breathe','Ripple','Trail','Connect','Orbit'];
+  const textures=['dotField','topography','crosshair','vectors','edgeGlow'];
+  // Keep the pattern in CSS pixels, independent of canvas quality.
+  const textureBase=`
+uniform float u_pixel, u_live;
+vec2 sizePx(){return u_resolution/u_pixel;}
+void paint(vec3 ink,float opacity){
+  float a=clamp(opacity,0.,1.);
+  gl_FragColor=vec4(ink*a,a);
+}
+`;
+  function gridShader(r){
+    const cross=r.effect==='crosshair', vector=r.effect==='vectors';
+    const mode=cross?'Cross':vector?'Vector':dotModes.includes(r.dotMode)?r.dotMode:'Field';
+    return textureBase+`
+#define MODE_${mode}
+// @tk slider u_spacing 10 100 1 24 | Spacing (px)
+// @tk slider u_radius 30 650 5 180 | Interaction radius (px)
+// @tk slider u_idle 0 1 0.01 0.12 | Resting opacity
+// @tk slider u_hot 0 1 0.01 0.45 | Active opacity
+${cross||vector?`// @tk slider u_length 2 30 1 10 | Mark length
+// @tk slider u_line 0.5 5 0.1 1 | Stroke width`:`// @tk slider u_dot 1 16 0.5 2 | Dot diameter
+// @tk slider u_big 1 20 0.5 5 | Active diameter`}
+#ifdef MODE_Trail
+uniform vec2 u_path[6];
+#endif
+void main(){
+  vec2 p=gl_FragCoord.xy/u_pixel-sizePx()*.5;
+  float cell=max(4.,u_spacing*u_scale);
+  vec2 q=mod(p+cell*.5,cell)-cell*.5;
+  vec2 center=p-q;
+  vec2 delta=(u_mouse-.5)*sizePx()-center;
+  float d=length(delta);
+  float influence=(1.-smoothstep(0.,u_radius,d))*u_live;
+  float phase=dot(center,vec2(.019,.013));
+#ifdef MODE_Breathe
+  influence=max(influence,.68*pow(.5+.5*sin(u_time*1.4+phase+sin(center.y*.035)),2.));
+#elif defined(MODE_Ripple)
+  influence*=.5+.5*cos(d*.085-u_time*4.);
+#elif defined(MODE_Trail)
+  for(int i=0;i<6;i++){
+    float l=length((u_path[i]-.5)*sizePx()-center);
+    influence=max(influence,u_live*(1.-float(i)/6.)*(1.-smoothstep(0.,u_radius*.52,l)));
+  }
+#endif
+  float hot=clamp(influence*u_strength,0.,1.);
+  float w=.65/u_pixel;
+  float shape;
+#if defined(MODE_Cross) || defined(MODE_Vector)
+  float angle;
+#ifdef MODE_Vector
+  angle=atan(delta.y,delta.x+.0001)*hot;
+#else
+  angle=.785398*hot;
+#endif
+  vec2 v=abs(mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*q);
+#ifdef MODE_Cross
+  v=vec2(max(v.x,v.y),min(v.x,v.y));
+#endif
+  float dist=max(v.x-min(cell*.45,u_length*.5*u_scale),v.y-u_line*.5*u_scale);
+  shape=1.-smoothstep(-w,w,dist);
+#else
+  float radius=min(cell*.44,mix(u_dot,u_big,hot)*.5*u_scale);
+  float shift=min(cell*.31,cell*.48-radius)*hot;
+#ifdef MODE_Magnetic
+  q-=delta/max(d,1.)*shift;
+#elif defined(MODE_Displace)
+  q+=delta/max(d,1.)*shift;
+#elif defined(MODE_Orbit)
+  q-=vec2(cos(phase+u_time),sin(phase+u_time))*shift;
+#endif
+  shape=1.-smoothstep(radius-w,radius+w,length(q));
+#ifdef MODE_Connect
+  shape=max(shape,hot*.55*(1.-smoothstep(0.,1./u_pixel,min(abs(q.x),abs(q.y)))));
+#endif
+#endif
+  paint(mix(u_color,u_accent,hot),shape*mix(u_idle,u_hot,hot));
+}`;
+  }
+
+  const topography=textureBase+`
+// @tk slider u_density 2 25 1 9 | Contour density
+// @tk slider u_weight 0.3 4 0.1 1 | Line thickness
+// @tk slider u_radius 50 800 10 260 | Influence radius
+// @tk slider u_idle 0 1 0.01 0.13 | Resting opacity
+// @tk slider u_hot 0 1 0.01 0.36 | Active opacity
+float terrain(vec2 p){
+  float t=u_time*.21;
+  vec2 uv=p/(150.*u_scale);
+  return .52*sin(uv.x+sin(uv.y+t))+.36*cos(uv.y*1.7-t+.6*cos(uv.x*1.3))
+    +.19*sin(2.2*uv.x+1.4*uv.y+t)+.08*cos(uv.y*3.3-uv.x*2.);
+}
+void main(){
+  vec2 p=gl_FragCoord.xy/u_pixel;
+  float hot=clamp((1.-smoothstep(0.,u_radius,length(p-u_mouse*sizePx())))*u_live*u_strength,0.,1.);
+  float z=terrain(p);
+  vec2 slope=vec2(terrain(p+vec2(1.,0.)),terrain(p+vec2(0.,1.)))-z;
+  float dist=abs(fract(z*u_density+.5)-.5)/max(.0001,length(slope)*u_density);
+  float w=.65/u_pixel;
+  float line=1.-smoothstep(-w,w,dist-u_weight*.5);
+  paint(mix(u_color,u_accent,hot),line*mix(u_idle,u_hot,hot));
+}`;
+
+  const edgeGlow=textureBase+`
+// @tk slider u_width 4 240 1 48 | Glow width (px)
+// @tk slider u_rim 0 8 0.5 1.5 | Rim thickness
+// @tk slider u_haze 0 1 0.01 0.42 | Haze opacity
+// @tk slider u_pulse 0 1 0.01 0.35 | Pulse
+uniform vec4 u_corners;
+uniform sampler2D u_ramp;
+void main(){
+  vec2 halfSize=sizePx()*.5;
+  vec2 p=gl_FragCoord.xy/u_pixel-halfSize;
+  float corner=p.y>0.?(p.x<0.?u_corners.x:u_corners.y):(p.x<0.?u_corners.w:u_corners.z);
+  float r=min(corner,min(halfSize.x,halfSize.y));
+  vec2 q=abs(p)-halfSize+r;
+  float d=max(0.,r-length(max(q,0.))-min(max(q.x,q.y),0.));
+  float t=u_time*.65;
+  float phase=atan(p.y/halfSize.y,p.x/halfSize.x+.00001);
+  float wave=.5+.5*sin(phase*3.-t*2.+sin(phase*2.+t));
+  float focus=u_live*(1.-smoothstep(0.,.45,length((gl_FragCoord.xy/u_resolution-u_mouse))));
+  float width=min(min(halfSize.x,halfSize.y),u_width*u_scale*(1.+focus*.75)*(1.-u_pulse*(1.-wave)));
+  float haze=pow(1.-smoothstep(0.,max(width,.1),d),2.)*u_haze;
+  float rim=clamp(u_rim+.5-d,0.,1.)*step(.01,u_rim);
+  vec4 tint=texture2D(u_ramp,vec2(.5+.5*sin(phase-t+wave*.8),.5));
+  paint(tint.rgb,tint.a*max(haze,rim)*(.72+.28*wave+.35*focus)*u_strength);
+}`;
+  const shaderCode=r=>r.effect==='edgeGlow'?edgeGlow:r.effect==='topography'?topography:
+    textures.includes(r.effect)?gridShader(r):r.effect==='drafting'?drafting:r.effect==='grainWaves'?grainWaves:r.shader;
+  const paramKey=r=>textures.includes(r.effect)?r.effect+'Params':r.effect==='drafting'?'gridParams':r.effect==='grainWaves'?'waveParams':'params';
   function paletteFor(r){
     if(r.palette?.length>=2)return r.palette;
+    if(r.effect==='edgeGlow')return ['#8268ff','#66eddb','#ff9ec7','#8c7fff'];
     if(r.effect==='grainWaves')return ['#001811','#145aff','#ffffff'];
     if(['waves','bloom'].includes(r.effect))return [r.base,r.color,r.accent];
     return [r.color,r.accent];
@@ -446,7 +575,10 @@ void main(){
     let palette;
     // A sampled colour ramp avoids WebGL's small uniform array limits.
     let ramp,previousRamp;
-    if(row.effect==='grainWaves'){
+    const texture=textures.includes(row.effect);
+    if(texture)for(const key of ['pixel','live','path[0]','corners'])loc[key]=gl.getUniformLocation(program,'u_'+key);
+    const history=new Float32Array(12);
+    if(row.effect==='grainWaves'||row.effect==='edgeGlow'){
       ramp=document.createElement('canvas').getContext('2d');
       ramp.canvas.width=1024;ramp.canvas.height=1;
       gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
@@ -454,7 +586,17 @@ void main(){
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     }
-    return (t,x,y,a,b,s,f,colors)=>{
+    return (t,x,y,a,b,s,f,colors,ratio,live,corners)=>{
+      if(texture){
+        gl.uniform1f(loc.pixel,ratio);
+        gl.uniform1f(loc.live,live);
+        if(loc.corners)gl.uniform4fv(loc.corners,corners);
+        if(loc['path[0]']){
+          history.copyWithin(2,0,10);
+          history[0]=x;history[1]=1-y;
+          gl.uniform2fv(loc['path[0]'],history);
+        }
+      }
       const rampKey=ramp && JSON.stringify([colors,row.stopPositions]);
       if(ramp && previousRamp!==rampKey){
         const grad=ramp.createLinearGradient(0,0,ramp.canvas.width,0);
@@ -544,7 +686,10 @@ void main(){
       canvas.style.opacity='0';
       canvas.style.transition='opacity 180ms ease-out';
     }
-    const glEffect=r.effect==='shader'||r.effect==='drafting'||r.effect==='grainWaves';
+    const texture=textures.includes(r.effect);
+    let live=0;
+    const corners=new Float32Array(4);
+    const glEffect=texture||r.effect==='shader'||r.effect==='drafting'||r.effect==='grainWaves';
     const controller=new AbortController();
     const options={signal:controller.signal,passive:true};
     clean.push(()=>{
@@ -589,6 +734,12 @@ void main(){
       ratio=Math.min(r.quality,2048/Math.max(1,w,h));
       if(r.effect==='grain')ratio=Math.min(ratio,.5/r.scale,640/Math.max(w,h,1));
       canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));
+      if(r.effect==='edgeGlow'){
+        ['TopLeft','TopRight','BottomRight','BottomLeft'].forEach((side,i)=>{
+          const radius=read['border'+side+'Radius'];
+          corners[i]=parseFloat(radius)*(radius.includes('%')?Math.min(w,h)/100:1);
+        });
+      }
       trail.clear();
       if(visible)start();
     }
@@ -665,9 +816,13 @@ void main(){
       const opacity=String(value('opacity',r.opacity));
       if(node.style.opacity!==opacity)node.style.opacity=opacity;
       if(reveal && canvas.style.opacity!=='1')canvas.style.opacity='1';
-      const colors=(r.effect==='grainWaves'||r.palette?.length>=2)
+      const colors=(r.effect==='grainWaves'||r.effect==='edgeGlow'||r.palette?.length>=2)
         ?paletteFor(r).map((v,i)=>stopColour(resolve('stop'+i,v),r.stopOpacity?.[i])):null;
-      if(renderGL)return renderGL(t,x,y,a,b,s,f,colors);
+      if(renderGL){
+        const active=mini||r.trigger!=='pointer'||hovering||reveal;
+        live=reduced.matches?0:live+((active?1:0)-live)*.28;
+        return renderGL(t,x,y,a,b,s,f,colors,ratio,live,corners);
+      }
       ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.globalAlpha=1;
       const fill=(c)=>{ctx.fillStyle=c;ctx.fillRect(0,0,w,h);};
       function glow(u,v,radius,c){
@@ -908,6 +1063,6 @@ void main(){
     else background(host,r,clean,()=>{},true);
     return ()=>clean.forEach(fn=>fn());
   }
-  window.TVKitEffects={apply,reset,controls,validColour,controlValue,shaderCode,paramKey,iconSvg,arrowOptions,types,groups,screens,defaults,sample,paletteFor,stopColour};
+  window.TVKitEffects={textures,dotModes,apply,reset,controls,validColour,controlValue,shaderCode,paramKey,iconSvg,arrowOptions,types,groups,screens,defaults,sample,paletteFor,stopColour};
   if(window.TVKitEffectsConfig?.length)apply(window.TVKitEffectsConfig);
 })();

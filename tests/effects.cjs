@@ -15,7 +15,7 @@ const assert=require('node:assert/strict');
     },[kind,effect]);
     const types=await page.evaluate(()=>TVKitEffects.types);
     for(const effect of Object.keys(types.backgrounds)){
-      if(['shader','drafting','grainWaves'].includes(effect) && !await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){console.log('WebGL unavailable');continue;}
+      if(['shader','drafting','grainWaves',...await page.evaluate(()=>TVKitEffects.textures)].includes(effect) && !await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){console.log('WebGL unavailable');continue;}
       await set('backgrounds',effect);
       if(effect==='drafting'){
         assert.equal(await page.locator('canvas').evaluate(c=>c.style.opacity),'0');
@@ -40,6 +40,36 @@ const assert=require('node:assert/strict');
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('canvas')).opacity==='0');
     }
     if(await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl'))){
+      const presets=await page.evaluate(()=>TVKitEffects.textures.flatMap(effect=>
+        effect==='dotField'?TVKitEffects.dotModes.map(dotMode=>({effect,dotMode})):[{effect}]));
+      for(const preset of presets){
+        await page.evaluate(preset=>{
+          const box=document.querySelector('.box');
+          box.style.setProperty('--tint','#ff0000');
+          const tint='var(--tint)';
+          TVKitEffects.apply([{...TVKitEffects.defaults('backgrounds'),...preset,
+            selector:'.box',color:tint,accent:tint,trigger:'ambient',
+            ...(preset.effect==='edgeGlow'?{palette:[tint,tint]}:{})}],e=>{throw Error(e)});
+          window.hasInk=channel=>{
+            const c=box.querySelector('canvas');
+            if(!c||c.width!==420)return false;
+            const gl=c.getContext('webgl');
+            const pixels=new Uint8Array(c.width*c.height*4);
+            gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+            let clear=false,ink=false;
+            for(let i=0;i<pixels.length;i+=4){
+              if(pixels[i+3]===0)clear=true;
+              if(pixels[i+channel]>10&&pixels[i+2-channel]===0)ink=true;
+              if(clear&&ink)return true;
+            }
+            return false;
+          };
+        },preset);
+        await page.waitForFunction(()=>hasInk(0),null,{timeout:3000});
+        await page.evaluate(()=>document.querySelector('.box').style.setProperty('--tint','#0000ff'));
+        await page.waitForFunction(()=>hasInk(2),null,{timeout:3000});
+      }
+      console.log('Transparent texture presets and live colours passed');
       await page.evaluate(()=>{
         document.documentElement.style.cssText='--ink:#ff0000;--mark:#00ff00';
         TVKitEffects.apply([{...TVKitEffects.defaults('backgrounds'),selector:'.box',effect:'drafting',hideOnLeave:false,gridParams:{u_ink:'var(--ink)',u_mark:'var(--mark)'}}]);

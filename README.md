@@ -14,6 +14,17 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ## Backgrounds and Buttons
 
+### Transparent textures
+
+In **Backgrounds → + Background**, target your existing Bricks section. Keep its fill, photo or gradient in Bricks. The following WebGL presets draw only the texture. Use live CSS variables like `var(--color-ink)` for Primary and `var(--color-accent)` for Accent. For a subtle monochrome effect, use the same variable for both and set resting opacity to 0.08 and active opacity to 0.35.
+
+- **Dot grid family**: choose Field for size and colour, Magnetic or Displace for pull or push, Breathe for soft waves, Ripple for rings, Trail for a fading path, Connect for grid links or Orbit for rotating dots. The original Dot grid remains available.
+- **Topography**: slowly moving contour lines. Use Speed 0 for a stationary map.
+- **Crosshair grid** rotates plus signs into crosses. **Vector field** turns fine strokes toward the interaction point.
+- **Edge glow**: use the gradient editor for a moving rim and inward haze. Each stop accepts a CSS variable and separate opacity. Adjust glow width, rim thickness, haze and pulse. The centre stays clear.
+
+Choose **Ambient** for automatic movement, **Pointer** to respond to the cursor, or **Pointer → Hide when pointer leaves** for a hover-only layer. Click and Scroll can also drive the interaction point. Preview in the canvas before saving.
+
 Each gradient stop has a separate **Opacity** slider and percentage field. A stop at 25% using `var(--color-ink)` stays at 25% as the site changes theme. If the colour already has transparency, the two alpha values multiply. The overall layer opacity still applies. Existing stops default to 100%.
 
 Drag the handles on the gradient bar or enter a percentage to one decimal place. Arrow keys move a focused handle by 1%, Shift + arrow by 10%. Stops stay between their neighbours; matching percentages make a hard edge. Use the row arrows to exchange colours and **Even spacing** to reset positions. Once positioned, new stops go into the widest gap. Positions follow the effect’s colour range: Grain Waves runs bottom to top at zero rotation, Silk Waves mirrors the ramp, and positioned Colour Bloom uses radial ramps.

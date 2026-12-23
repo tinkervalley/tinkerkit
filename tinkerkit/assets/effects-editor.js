@@ -171,7 +171,8 @@ My background idea: `;
       '<p>Target the section itself, e.g. #hero or .fixed-photo. Keep the image, size, position and overlay in Bricks. Use Cover for a full-screen crop.</p>'+
       '<p>Preview at a matching width. Avoid transforms or filters on the section and its parents: they can make the image scroll with the section.</p><hr>'+
       button('fx-copy','Duplicate')+button('fx-remove','Delete','danger');
-    const gradient=['mesh','bloom','waves','grainWaves','aurora'].includes(type);
+    const texture=fx.textures.includes(type);
+    const gradient=['edgeGlow','mesh','bloom','waves','grainWaves','aurora'].includes(type);
     const isTile=['tiles','pulse','diamond','cubes'].includes(type);
     if(isTile){row.tileSize??=42;row.tileGap??=2;row.trailTime??=1.2;}
     if(['waves','rays','pulse','cubes'].includes(type))row.frequency??=1;
@@ -191,6 +192,7 @@ My background idea: `;
     let html=intro+
       '<h3>Effect</h3>'+grid+'<h3>Appearance</h3>';
     if(bg){
+      if(type==='dotField')html+=field('dotMode','Dot behaviour',fx.dotModes);
       if(gradient){
         const palette=fx.paletteFor(row);
         const offsets=positions();
@@ -209,6 +211,7 @@ My background idea: `;
       }
       else if(type==='drafting')html+='<section id="tk-params">'+parameters()+'</section>';
       else if(type!=='grain')html+=color('color','Primary')+(!['spotlight'].includes(type)?color('accent','Accent'):'');
+      if(texture)html+='<p>Transparent over your Bricks background. Use live colours like var(--color-ink). Choose Ambient for automatic movement or Pointer for interaction. Hide when pointer leaves makes the layer reveal on hover.</p><section id="tk-params">'+parameters()+'</section>';
       if(type==='glass')html+=field('texture','Source',['generated','background','image','url'])+
         (['url','image'].includes(row.texture)?field('image',row.texture==='image'?'Image selector':'Image URL'):'');
       if(type==='shader')html+='<label>GLSL fragment body<textarea rows="10" data-fx="shader">'+esc(row.shader)+'</textarea></label><p>Uniforms: u_time, u_resolution, u_mouse, u_color, u_accent, u_scale, u_strength. Use trusted shaders only.</p><section id="tk-params">'+parameters()+'</section><details class="guide"><summary>AI instructions</summary><p>Copy this prompt, append your idea and paste the response into the shader box above.</p><textarea readonly rows="8">'+esc(prompt)+'</textarea>'+button('fx-prompt','Copy AI instructions')+'</details>';
@@ -294,6 +297,10 @@ My background idea: `;
     if(key==='fx-pick')return pick(null,s=>{row.selector=s;mark();render();show();});
     if(key.startsWith('fx-type-')){
       row.effect=key.slice(8);
+      if(fx.textures.includes(row.effect)&&row.color==='#6048eb'&&row.accent==='#64edbe'){
+        row.color='var(--color-ink, #77808a)';
+        row.accent='var(--color-accent, #719ab5)';
+      }
       if(row.effect.startsWith('arrow')&&row.effect!=='arrow'){
         const preset=fx.arrowOptions({effect:row.effect,color:row.color,accent:row.accent});
         for(const k of ['layout','shape','angle','hoverAngle','motion'])row[k]=preset[k];
@@ -311,6 +318,7 @@ My background idea: `;
     else if(key==='fx-back')row=null;
     else if(key==='fx-copy'){
       row={...row,palette:row.palette?.slice(),stopPositions:row.stopPositions?.slice(),stopOpacity:row.stopOpacity?.slice(),waveParams:{...row.waveParams},params:{...row.params},gridParams:{...row.gridParams},name:(row.name||row.effect)+' copy',published:false};
+      for(const effect of fx.textures)if(row[effect+'Params'])row[effect+'Params']={...row[effect+'Params']};
       rows().push(row);mark();
     }else if(key==='fx-remove'){
       rows().splice(rows().indexOf(row),1);row=null;mark();

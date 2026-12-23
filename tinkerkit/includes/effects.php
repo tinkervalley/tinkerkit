@@ -6,7 +6,7 @@ function clean_effects( $rows ) {
 	if ( ! is_array( $rows ) ) return false;
 	$types = array(
 		'sticky'=>array( 'fixed' ),
-		'backgrounds'=>array( 'mesh','waves','grainWaves','bloom','aurora','dots','drafting','lines','particles','spotlight','rays','beam','tiles','pulse','diamond','cubes','grain','glass','shader' ),
+		'backgrounds'=>array( 'mesh','waves','grainWaves','bloom','aurora','dots','dotField','crosshair','vectors','topography','edgeGlow','drafting','lines','particles','spotlight','rays','beam','tiles','pulse','diamond','cubes','grain','glass','shader' ),
 		'buttons'=>array( 'arrowSlide','arrowUp','arrowCircle','arrowRotate','arrowLong','arrowDouble','arrowDrop','arrowBox','arrowSwitch','arrow','mask','ripple','edge','center','twin','wave','rings','bubble','dot','dotGrow','dotswap','flip','flipDown','flipSide','reel','marquee','marqueeBack','blur','split','prism','prismSide','sweep','anyside','pixels','stripes','strip','layers','rainbow','crystal','micro','shine','outline','lift','press','magnet','stretch','glow','soft','nudge' ),
 	);
 	$out = array();
@@ -53,7 +53,11 @@ function clean_effects( $rows ) {
 			}
 		}
 		if ( isset( $row['hideOnLeave'] ) ) $item['hideOnLeave'] = true === $row['hideOnLeave'];
-		foreach ( array( 'params', 'gridParams', 'waveParams' ) as $group ) {
+		if ( isset( $row['dotMode'] ) ) {
+			if ( ! in_array( $row['dotMode'], array( 'Field','Magnetic','Displace','Breathe','Ripple','Trail','Connect','Orbit' ), true ) ) return false;
+			$item['dotMode'] = $row['dotMode'];
+		}
+		foreach ( array( 'params', 'gridParams', 'waveParams', 'dotFieldParams', 'crosshairParams', 'vectorsParams', 'topographyParams', 'edgeGlowParams' ) as $group ) {
 			if ( empty( $row[$group] ) ) continue;
 			if ( ! is_array( $row[$group] ) || count( $row[$group] ) > 16 ) return false;
 			foreach ( $row[$group] as $name=>$value ) {
