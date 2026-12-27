@@ -16,6 +16,8 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ### Nestable Tabs
 
+**Slide active title background** moves the Bricks active fill between titles and resizes it to fit. Give the active title a background colour and radius in Bricks. The option defaults on for new generated timelines. For an existing timeline, open its tabChange trigger in GSAP Visual, enable the option, and adjust Slide duration and Slide ease. Use Live to test by switching tabs.
+
 Design a native Bricks Tabs (Nestable) element. Open **TinkerKit → Nestable Tabs**, target the wrapper (default `.brxe-tabs-nested`), and optionally enter a card selector such as `.plan-card`. Use **Generate timeline** to open a draft in the **Tabs** folder. Choose Publish and Save in GSAP Visual. Generating again for the same selector opens your existing timeline without replacing your edits.
 
 Bricks still switches panels. The **tabChange** event animates the incoming panel only, not the initial page load. Use `trigger | &` for the panel and `children | .plan-card` for cards inside it. Preview animates the current panel; in Live, switch tabs to test. Use a shared wrapper class for several independent groups or a specific class for one group.

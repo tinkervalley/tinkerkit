@@ -540,9 +540,61 @@
     return root.querySelector(':scope > .tab-content > .tab-pane.brx-open');
   }
 
+  // Temporarily move the active fill behind the labels. Leave Bricks in
+  // charge of text, focus, hover styles and the resting appearance.
+  function tabIndicator(root,trigger){
+    const menu=root.querySelector(':scope > .tab-menu');
+    if(!menu)return null;
+    const selected=()=>menu.querySelector(':scope > .tab-title.brx-open');
+    let previous=selected(),restore=null,animation=null;
+    const pill=document.createElement('span');
+    pill.setAttribute('aria-hidden','true');
+    pill.style.cssText='position:absolute;pointer-events:none;z-index:-1;box-sizing:border-box;margin:0;padding:0;left:0;top:0;';
+    function finish(){
+      animation?.kill();animation=null;
+      pill.remove();
+      restore?.();restore=null;
+    }
+    function move(){
+      const next=selected();
+      if(next===previous)return;
+      const old=previous;
+      previous=next;
+      const start=(animation?pill:old)?.getBoundingClientRect();
+      finish();
+      if(!next||!start?.width||!menu.offsetWidth||!next.offsetWidth||trigger.titleDuration===0||
+        matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      const style=getComputedStyle(next);
+      if(style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none')return;
+      pill.style.background=style.background;
+      pill.style.borderRadius=style.borderRadius;
+      const undo=[];
+      function override(el,key,value){
+        const prior=el.style.getPropertyValue(key),priority=el.style.getPropertyPriority(key);
+        undo.push(()=>el.style.setProperty(key,prior,priority));
+        el.style.setProperty(key,value,'important');
+      }
+      restore=()=>undo.reverse().forEach(fn=>fn());
+      if(getComputedStyle(menu).position==='static')override(menu,'position','relative');
+      override(menu,'isolation','isolate');
+      override(next,'background-color','transparent');
+      override(next,'background-image','none');
+      menu.append(pill);
+      const rect=menu.getBoundingClientRect();
+      const sx=menu.offsetWidth/rect.width,sy=menu.offsetHeight/rect.height;
+      const box=r=>({left:(r.left-rect.left)*sx-menu.clientLeft+menu.scrollLeft,
+        top:(r.top-rect.top)*sy-menu.clientTop+menu.scrollTop,width:r.width*sx,height:r.height*sy});
+      animation=gsap.fromTo(pill,box(start),{...box(next.getBoundingClientRect()),
+        duration:Math.max(0,trigger.titleDuration??.45),ease:trigger.titleEase||'expo.out',onComplete:finish});
+    }
+    window.addEventListener('resize',finish);
+    return {move,stop(){window.removeEventListener('resize',finish);finish();}};
+  }
+
   // Bricks owns selection, display and keyboard navigation. Observe its final
   // panel state rather than guessing the destination from a click or tab ID.
   function watchTabs(root, config, matches) {
+    const indicator=config.trigger.slideTitle?tabIndicator(root,config.trigger):null;
     let current=activePane(root), timeline;
     function clear(){
       if(!timeline)return;
@@ -552,6 +604,7 @@
       timeline=null;
     }
     function update(){
+      indicator?.move();
       const next=activePane(root);
       if(next===current)return;
       clear();
@@ -562,7 +615,7 @@
     }
     const observer=new MutationObserver(update);
     observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
-    return ()=>{observer.disconnect();clear();};
+    return ()=>{observer.disconnect();indicator?.stop();clear();};
   }
 
   function register(config) {

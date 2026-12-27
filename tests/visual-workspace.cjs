@@ -527,22 +527,27 @@ const base='tinkerkit/';
     await act('tabs-generate');await act('save');
     const tab=await page.evaluate(()=>window.saved.items.find(i=>i.config.trigger.type==='tabChange'));
     assert.equal(tab.folder,'Tabs');
+    assert.equal(tab.config.trigger.slideTitle,true);
+    assert.equal(tab.config.trigger.titleEase,'expo.out');
     assert.equal(tab.config.steps[1].toVars.stagger,.08);
     const switches=await browser.newPage();
     switches.on('pageerror',e=>errors.push(e.message));
-    await switches.setContent(('<div class="brxe-tabs-nested"><div class="tab-content">'+
+    await switches.setContent('<style>.tab-menu{display:flex}.tab-title.brx-open{background:gold}</style>'+('<div class="brxe-tabs-nested"><div class="tab-menu"><button class="tab-title brx-open">One</button><button class="tab-title">Longer name</button></div><div class="tab-content">'+
       '<div class="tab-pane brx-open"><div class="plan-card">One</div></div>'+
       '<div class="tab-pane"><div class="plan-card">Two</div><div class="plan-card">Three</div></div></div></div>').repeat(2));
     await switches.evaluate(c=>window.TVGSAP_CONFIG=[c],tab.config);
     for(const file of ['vendor/gsap/gsap.min.js','assets/runtime.js'])await switches.addScriptTag({path:base+file});
-    const toggle=()=>switches.evaluate(()=>document.querySelectorAll('.tab-content')[0].querySelectorAll('.tab-pane').forEach(e=>e.classList.toggle('brx-open')));
+    const toggle=()=>switches.evaluate(()=>document.querySelector('.brxe-tabs-nested').querySelectorAll('.tab-title,.tab-pane').forEach(e=>e.classList.toggle('brx-open')));
     for(const i of [1,0,1]){
       await toggle();
+      assert.equal(await switches.locator('.tab-menu > span[aria-hidden]').count(),1);
       await switches.waitForFunction(index=>document.querySelectorAll('.tab-pane')[index].style.opacity!=='',i,{timeout:1500});
       assert.equal(await switches.locator('.tab-pane').nth(1-i).evaluate(e=>e.style.opacity),'');
     }
     await switches.waitForFunction(()=>document.querySelectorAll('.plan-card')[2].style.opacity==='1',null,{timeout:2500});
     assert.equal(await switches.locator('.plan-card').last().evaluate(e=>e.style.opacity),'');
+    assert.equal(await switches.locator('.tab-menu > span').count(),0);
+    assert.equal(await switches.locator('.tab-title.brx-open').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 215, 0)');
     await act('back');await act('home');await act('borders');await act('fx-new');await act('fx-type-grid');
     await page.locator('[data-fx=selector]').fill('.plans');
     await page.locator('[data-fx=axes]').selectOption('vertical');

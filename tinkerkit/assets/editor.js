@@ -22,7 +22,7 @@
   const methods = ['to','from','fromTo','set','flip'];
   const defaults = () => ({
     enabled:true, respectReducedMotion:true, condition:'all', preventFouc:false, flashMode:'none', foucSelector:'',
-    trigger:{type:'load',selector:'',separate:false,reverseOnLeave:true,hoverFallback:'none',start:'inherit',progress:50},
+    trigger:{type:'load',selector:'',separate:false,reverseOnLeave:true,hoverFallback:'none',start:'inherit',progress:50,slideTitle:false,titleDuration:.45,titleEase:'expo.out'},
     timeline:{delay:0,repeat:0,repeatDelay:0,yoyo:false},
     scrollTrigger:{start:'top 80%',end:'bottom 20%',toggleActions:'play none none reverse',scrub:false}, steps:[]
   });
@@ -303,6 +303,8 @@ Back: data-menu-back="products"</pre>
       (['pageExit','pageEntrance'].includes(t.type)?'<p>Enable Page Transitions in the workspace. Use document scope to target any element. Leave the trigger selector blank for the whole document. Exit runs before navigation; entrance runs on the destination.</p>':'')+
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
       (t.type==='tabChange'?'<p>Target the Tabs wrapper. Each group runs independently. Trigger | &amp; is the newly active panel; children | .plan-card finds only cards in that panel. Preview uses the current panel.</p>':check('t.separate','Handle triggers separately'))) +
+      (t.type==='tabChange'?check('t.slideTitle','Slide active title background')+
+        (t.slideTitle?'<div class="pair">'+field('t.titleDuration','Slide duration (s)','number','min="0"')+field('t.titleEase','Slide ease',eases)+'</div><p>Style the active tab background and radius in Bricks. Switch tabs in Live to test.</p>':''):'')+
       selectorHelp() + dynamicHelp() +
       (['hover','click','focus'].includes(t.type) ? check('t.reverseOnLeave','Reverse on leave') : '') +
       (t.type==='hover' ? field('t.hoverFallback','Switch hover to click',['none','mobileDown','tabletDown','touch']) : '') +
@@ -487,13 +489,15 @@ Back: data-menu-back="products"</pre>
     filter='';collapsed.delete(folder);mark();showModule('visual');
     message('Publish your transition drafts and Save to use them.');
   }
-  const tabs={selector:'.brxe-tabs-nested',cards:'',stagger:.08};
+  const tabs={selector:'.brxe-tabs-nested',cards:'',stagger:.08,slideTitle:true};
   const tabItems=()=>library.items.filter(i=>i.config.trigger.type==='tabChange');
   function tabsScreen(){
     return '<h3>Nestable Tabs</h3><p>Use the native Bricks Tabs (Nestable) element. Bricks handles switching. Each newly opened panel gets its own entrance.</p>'+
       '<label>Tabs wrapper selector<input data-tabs="selector" value="'+esc(tabs.selector)+'"></label>'+button('tabs-pick','Pick tabs wrapper')+
       '<label>Cards inside each panel (optional)<input data-tabs="cards" placeholder=".plan-card" value="'+esc(tabs.cards)+'"></label>'+
       '<label>Stagger (seconds)<input type="number" min="0" step="any" data-tabs="stagger" value="'+tabs.stagger+'"></label>'+
+      '<label class="check"><input type="checkbox" data-tabs="slideTitle" '+(tabs.slideTitle?'checked':'')+'>Slide active title background</label>'+
+      '<p>Uses the active background from Bricks. For existing timelines, toggle this under the tabChange trigger in GSAP Visual.</p>'+
       button('tabs-generate','Generate timeline','accent')+
       '<p>Enter a shared card class to stagger matching items. Leave blank to animate just the panel. Publish the timeline in GSAP Visual and save. Generating again opens your existing timeline.</p>'+
       tabItems().map((i,n)=>button('tabs-open:'+n,esc(i.title))).join('');
@@ -508,7 +512,7 @@ Back: data-menu-back="products"</pre>
       toVars:{opacity:0,y:cards?0:14,duration:.42,ease:'power2.out'}}];
     if(cards)steps.push({name:'Stagger cards',position:.04,method:'from',targets:[{scope:'children',selector:cards}],
       toVars:{opacity:0,y:24,stagger:tabs.stagger,duration:.7,ease:'expo.out'}});
-    openTimeline(null,{folder:'Tabs',title:'Tab change · '+selector,config:{trigger:{type:'tabChange',selector,separate:true},steps}});
+    openTimeline(null,{folder:'Tabs',title:'Tab change · '+selector,config:{trigger:{type:'tabChange',selector,separate:true,slideTitle:tabs.slideTitle},steps}});
   }
   let headerPreview=false;
   const headerItems=role=>library.items.filter(i=>i.config.stickyHeader && (!role||i.config.stickyHeader===role));
@@ -657,7 +661,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='tabs'?tabsScreen():moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky','borders'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.29.0</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.29.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -1014,7 +1018,7 @@ Back: data-menu-back="products"</pre>
       library.transitions[key]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
       mark();if(key==='start')render();return;
     }
-    if(el.dataset.tabs){tabs[el.dataset.tabs]=el.type==='number'?el.valueAsNumber:el.value;return;}
+    if(el.dataset.tabs){tabs[el.dataset.tabs]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;return;}
     if(el.dataset.fx||el.dataset.swatch)return effects.input(el);
     if(el.dataset.header)return headerInput(el);
     if(el.dataset.slider)return sliders.input(el);
@@ -1062,7 +1066,7 @@ Back: data-menu-back="products"</pre>
       step()[k]=values;
     }
     mark();
-    if(['t.type','t.start','c.flashMode','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
+    if(['t.type','t.slideTitle','t.start','c.flashMode','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
     else tracks();
     if(path==='t.selector'||path?.startsWith('s.targets.'))inspect();
   });
