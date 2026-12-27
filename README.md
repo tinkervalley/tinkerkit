@@ -16,6 +16,10 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ### Nestable Tabs
 
+**Generate exit timeline** is optional. Use the same wrapper selector as your entrance. Publish the separate **Tab exit** draft in GSAP Visual. With the `tabExit` trigger, `trigger | &` targets the outgoing panel and `children | .plan-card` targets its cards.
+
+Set **Start entrance** to Immediately, At exit progress (default 50%) or When exit completes. A 0.4s exit at 50% starts the entrance after 0.2s. The title highlight moves immediately. **Animate panel height changes** eases between different heights and restores natural sizing. Leave the exit in Draft to keep instant switching.
+
 **Slide active title background** moves the Bricks active fill between titles and resizes it to fit. Give the active title a background colour and radius in Bricks. The option defaults on for new generated timelines. For an existing timeline, open its tabChange trigger in GSAP Visual, enable the option, and adjust Slide duration and Slide ease. Use Live to test by switching tabs.
 
 Design a native Bricks Tabs (Nestable) element. Open **TinkerKit → Nestable Tabs**, target the wrapper (default `.brxe-tabs-nested`), and optionally enter a card selector such as `.plan-card`. Use **Generate timeline** to open a draft in the **Tabs** folder. Choose Publish and Save in GSAP Visual. Generating again for the same selector opens your existing timeline without replacing your edits.

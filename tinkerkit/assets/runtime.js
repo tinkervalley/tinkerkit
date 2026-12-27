@@ -593,32 +593,124 @@
 
   // Bricks owns selection, display and keyboard navigation. Observe its final
   // panel state rather than guessing the destination from a click or tab ID.
-  function watchTabs(root, config, matches) {
-    const indicator=config.trigger.slideTitle?tabIndicator(root,config.trigger):null;
-    let current=activePane(root), timeline;
-    function clear(){
-      if(!timeline)return;
-      timeline.revert();
-      timeline.data.releaseFlips();
-      timeline.data.splits.forEach(split=>split.revert());
-      timeline=null;
+  const isTab=c=>['tabChange','tabExit'].includes(c.trigger?.type);
+  function watchTabs(root, entries, matches) {
+    const title=entries.find(c=>c.trigger.type==='tabChange'&&c.trigger.slideTitle);
+    const indicator=title?tabIndicator(root,title.trigger):null;
+    let current=activePane(root), display=current&&getComputedStyle(current).display;
+    const playing=[],outgoing=[];
+    let restore=null,pending,releaseNew,heightTween,resetHeight;
+    function clear(list=playing){
+      for(const timeline of list.splice(0).reverse()){
+        timeline.revert();
+        timeline.data.releaseFlips();
+        timeline.data.splits.forEach(split=>split.revert());
+      }
+    }
+    function stopHeight(){
+      heightTween?.kill();heightTween=null;
+      resetHeight?.();resetHeight=null;
+    }
+    function finishExit(){
+      clear(outgoing);
+      restore?.();restore=null;
+    }
+    function enter(){
+      current=activePane(root);
+      if(!current)return;
+      display=getComputedStyle(current).display;
+      for(const config of entries)if(config.trigger.type==='tabChange'){
+        const tl=buildTimeline(config,current,null,matches);
+        playing.push(tl);
+        tl.play();
+      }
+    }
+    function hold(el,value,key='display'){
+      const before=el.style.getPropertyValue(key),priority=el.style.getPropertyPriority(key);
+      el.style.setProperty(key,value,'important');
+      return ()=>el.style.setProperty(key,before,priority);
     }
     function update(){
       indicator?.move();
       const next=activePane(root);
+      if(restore&&releaseNew){
+        if(next===current||!current.isConnected||!next){finishExit();return enter();}
+        if(next!==pending){
+          releaseNew();
+          pending=next;
+          releaseNew=hold(next,'none');
+        }
+        return;
+      }
       if(next===current)return;
+      finishExit();
       clear();
-      current=next;
-      if(!next)return;
-      timeline=buildTimeline(config,next,null,matches);
-      timeline.play();
+      const exits=entries.filter(c=>c.trigger.type==='tabExit');
+      if(!exits.length||!current?.isConnected||!next){stopHeight();return enter();}
+      const settings=exits[0].trigger;
+      const fraction=settings.tabStart==='immediate'?0:settings.tabStart==='exitProgress'?
+        Math.min(100,Math.max(0,Number(settings.tabPercent??50)))/100:1;
+      const old=current,wasInert=old.inert;
+      const wrap=old.parentElement;
+      const releaseOld=hold(old,display&&display!=='none'?display:'block');
+      old.inert=true;
+      pending=next;
+      releaseNew=hold(next,'none');
+      const undo=[];
+      restore=()=>{releaseNew?.();releaseNew=null;undo.reverse().forEach(fn=>fn());releaseOld();old.inert=wasInert;};
+      function reveal(){
+        if(!releaseNew)return;
+        const start=parseFloat(getComputedStyle(wrap).height);
+        stopHeight();
+        // Take the outgoing panel out of flow at its original layout position.
+        // Only the incoming panel then contributes to the new natural height.
+        if(getComputedStyle(wrap).position==='static')undo.push(hold(wrap,'relative','position'));
+        const left=old.offsetLeft,top=old.offsetTop,width=old.offsetWidth;
+        undo.push(hold(old,'absolute','position'),hold(old,'0','margin'),
+          hold(old,left+'px','left'),hold(old,top+'px','top'),
+          hold(old,'border-box','box-sizing'),hold(old,width+'px','width'));
+        releaseNew();releaseNew=null;
+        const end=parseFloat(getComputedStyle(wrap).height);
+        if(settings.tabHeight&&Number.isFinite(start+end)&&Math.abs(start-end)>1){
+          const reset=hold(wrap,start+'px','height'),clip=hold(wrap,'clip','overflow');
+          resetHeight=()=>{reset();clip();};
+          const size={value:start};
+          heightTween=gsap.to(size,{value:end,duration:.35,ease:'power2.out',
+            onUpdate:()=>wrap.style.setProperty('height',size.value+'px','important'),onComplete:stopHeight});
+        }
+        enter();
+      }
+      try{
+        for(const config of exits){
+          const tl=buildTimeline(config,old,null,matches);
+          // A looping exit must never keep the selected tab hidden.
+          if(tl.repeat()<0)tl.repeat(0);
+          outgoing.push(tl);
+        }
+        const active=outgoing.filter(t=>t.totalDuration()>0&&t.totalDuration()<1e9);
+        let remaining=active.length;
+        if(!remaining){finishExit();return enter();}
+        const longest=active.reduce((a,b)=>a.totalDuration()+a.delay()>b.totalDuration()+b.delay()?a:b);
+        if(fraction===0)reveal();
+        else if(fraction<1)longest.eventCallback('onUpdate',()=>{
+          if(longest.totalProgress()>=fraction)reveal();
+        });
+        for(const tl of active){
+          tl.eventCallback('onComplete',()=>{if(!--remaining){reveal();finishExit();}});
+          tl.play();
+        }
+      }catch(error){
+        finishExit();
+        enter();
+        console.warn('[TinkerKit] Tab exit skipped',error);
+      }
     }
     const observer=new MutationObserver(update);
     observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
-    return ()=>{observer.disconnect();indicator?.stop();clear();};
+    return ()=>{observer.disconnect();indicator?.stop();clear();finishExit();stopHeight();};
   }
 
-  function register(config) {
+  function register(config,tabs=null) {
     if (config.respectReducedMotion !== false && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const media = gsap.matchMedia();
     mediaContexts.push(media);
@@ -628,13 +720,22 @@
       mobileDown: '(max-width: 767px)', mobilePortrait: '(max-width: 477px)'
     }, (mediaContext) => {
       const matches = mediaContext.conditions;
+      if(tabs){
+        const groups=new Map();
+        for(const c of tabs){
+          if(!conditionMatches(c.condition,matches)||!c.trigger.selector)continue;
+          if(c.respectReducedMotion!==false&&matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
+          for(const root of triggerElements(c)){
+            if(!groups.has(root))groups.set(root,[]);
+            groups.get(root).push(c);
+          }
+        }
+        const stops=Array.from(groups,([root,list])=>watchTabs(root,list,matches));
+        return ()=>stops.forEach(stop=>stop());
+      }
       if (!conditionMatches(config.condition, matches)) return;
       const triggers = triggerElements(config);
       if (!triggers.length) { console.warn(`[TV GSAP] No trigger found for “${config.name || config.id}”.`); return; }
-      if(config.trigger.type==='tabChange'){
-        const stops=triggers.map(root=>watchTabs(root,config,matches));
-        return ()=>stops.forEach(stop=>stop());
-      }
       const separate = Boolean(config.trigger?.separate);
       const instances = [];
       const localCleanups = [];
@@ -983,7 +1084,9 @@
     document.documentElement.classList.remove('tv-gsap-loading');
     const enabled=configs.filter(config=>config && config.enabled!==false);
     setupNavigation();
-    enabled.filter(config=>!isPhase(config) && !config.menuRole && !config.sliderCard && !config.stickyHeader).forEach(register);
+    const tabs=enabled.filter(isTab);
+    if(tabs.length)register({respectReducedMotion:false},tabs);
+    enabled.filter(config=>!isTab(config)&&!isPhase(config) && !config.menuRole && !config.sliderCard && !config.stickyHeader).forEach(c=>register(c));
     if(entrance?.paused()){
       const current=entrance;
       current.eventCallback('onUpdate',()=>release(current.totalProgress()));
@@ -1147,7 +1250,7 @@
         }
       },
       inspect(config, stepIndex, field) {
-        const triggers = config.trigger.type==='tabChange'?triggerElements(config).map(activePane).filter(Boolean):triggerElements(config);
+        const triggers = isTab(config)?triggerElements(config).map(activePane).filter(Boolean):triggerElements(config);
         const contexts = config.trigger?.separate ? triggers : triggers.slice(0, 1);
         if (field === 'trigger.selector') return triggers;
         if (field === 'trigger.reverseSelector') {
@@ -1164,7 +1267,7 @@
       },
       play(config) {
         reset();
-        const triggers = config.trigger.type==='tabChange'?triggerElements(config).map(activePane).filter(Boolean):triggerElements(config);
+        const triggers = isTab(config)?triggerElements(config).map(activePane).filter(Boolean):triggerElements(config);
         const matches = screenMatches();
         if (!conditionMatches(config.condition, matches)) return 'The timeline is outside its configured screen size.';
         if (!triggers.length) return 'No trigger matches this page.';

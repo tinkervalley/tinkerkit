@@ -144,7 +144,7 @@
     message('Click an element to use its selector on the page.');
   }
   const labels={load:'Page Load',pageExit:'Page Exit',pageEntrance:'Page Entrance',inherit:'Inherit from Page Transitions',
-    none:'None',hide:'Hide until ready',initial:'Apply initial styles',
+    none:'None',hide:'Hide until ready',initial:'Apply initial styles',exitProgress:'At exit progress',exitComplete:'When exit completes',
     immediate:'Immediately',begin:'When page entrance begins',complete:'When page entrance completes',progress:'At entrance progress (%)'};
   function field(path,label,options,extra='') {
     const value = path.split('.').reduce((o,k)=>o?.[k],model());
@@ -298,11 +298,15 @@ Back: data-menu-back="products"</pre>
         'Plays past the viewport’s scroll offset and reverses above it.')+' Use trigger | &amp; for the header or children | .logo for elements inside it. Use position 0 to animate them together. Scroll in Live to test. Publish both Sticky Header and this timeline.</p>' :
       item.config.sliderCard ? '<p>Slider · '+esc(item.config.sliderCard.id)+' · '+esc(item.config.sliderCard.viewport)+'</p><p>Each card is its own trigger. The timeline plays to the Bricks design on activation and reverses on exit. Use trigger | &amp; for the card or children for its contents. Live follows the canvas viewport and slider inheritance. Publish both the slider and this timeline.</p>' :
       item.config.menuRole ? '<p>Menu Builder · '+esc(item.config.menuSet)+' · '+esc(item.config.menuRole)+' · Managed click interaction. Edit the animation steps below.</p>' :
-      field('t.type','Event',['load','pageExit','pageEntrance','hover','click','scroll','dblclick','focus','tabChange','custom','manual']) +
+      field('t.type','Event',['load','pageExit','pageEntrance','hover','click','scroll','dblclick','focus','tabChange','tabExit','custom','manual']) +
       (t.type==='load'?startFields('t'):'')+
       (['pageExit','pageEntrance'].includes(t.type)?'<p>Enable Page Transitions in the workspace. Use document scope to target any element. Leave the trigger selector blank for the whole document. Exit runs before navigation; entrance runs on the destination.</p>':'')+
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
-      (t.type==='tabChange'?'<p>Target the Tabs wrapper. Each group runs independently. Trigger | &amp; is the newly active panel; children | .plan-card finds only cards in that panel. Preview uses the current panel.</p>':check('t.separate','Handle triggers separately'))) +
+      (t.type==='tabExit'?'<p>Trigger | &amp; is the outgoing panel. Use children | .plan-card for its cards. Test switching in Live.</p>'+
+        field('t.tabStart','Start entrance',['exitComplete','immediate','exitProgress'])+
+        (t.tabStart==='exitProgress'?field('t.tabPercent','Exit progress (%)','number','min="0" max="100"'):'')+
+        check('t.tabHeight','Animate panel height changes'):
+      t.type==='tabChange'?'<p>Target the Tabs wrapper. Each group runs independently. Trigger | &amp; is the newly active panel; children | .plan-card finds only cards in that panel. Preview uses the current panel.</p>':check('t.separate','Handle triggers separately'))) +
       (t.type==='tabChange'?check('t.slideTitle','Slide active title background')+
         (t.slideTitle?'<div class="pair">'+field('t.titleDuration','Slide duration (s)','number','min="0"')+field('t.titleEase','Slide ease',eases)+'</div><p>Style the active tab background and radius in Bricks. Switch tabs in Live to test.</p>':''):'')+
       selectorHelp() + dynamicHelp() +
@@ -490,7 +494,7 @@ Back: data-menu-back="products"</pre>
     message('Publish your transition drafts and Save to use them.');
   }
   const tabs={selector:'.brxe-tabs-nested',cards:'',stagger:.08,slideTitle:true};
-  const tabItems=()=>library.items.filter(i=>i.config.trigger.type==='tabChange');
+  const tabItems=()=>library.items.filter(i=>['tabChange','tabExit'].includes(i.config.trigger.type));
   function tabsScreen(){
     return '<h3>Nestable Tabs</h3><p>Use the native Bricks Tabs (Nestable) element. Bricks handles switching. Each newly opened panel gets its own entrance.</p>'+
       '<label>Tabs wrapper selector<input data-tabs="selector" value="'+esc(tabs.selector)+'"></label>'+button('tabs-pick','Pick tabs wrapper')+
@@ -499,15 +503,21 @@ Back: data-menu-back="products"</pre>
       '<label class="check"><input type="checkbox" data-tabs="slideTitle" '+(tabs.slideTitle?'checked':'')+'>Slide active title background</label>'+
       '<p>Uses the active background from Bricks. For existing timelines, toggle this under the tabChange trigger in GSAP Visual.</p>'+
       button('tabs-generate','Generate timeline','accent')+
+      '<h3>Panel exit · optional</h3><p>Start the next panel halfway through the exit. Adjust overlap and height animation in GSAP Visual. Publish the exit timeline separately.</p>'+
+      button('tabs-exit','Generate exit timeline')+
       '<p>Enter a shared card class to stagger matching items. Leave blank to animate just the panel. Publish the timeline in GSAP Visual and save. Generating again opens your existing timeline.</p>'+
       tabItems().map((i,n)=>button('tabs-open:'+n,esc(i.title))).join('');
   }
-  function generateTabs(){
+  function generateTabs(exit=false){
     const selector=tabs.selector.trim(),cards=tabs.cards.trim();
     if(!selector||!Number.isFinite(tabs.stagger)||tabs.stagger<0)throw Error('Enter a tabs selector and a non-negative stagger.');
     try{document.querySelector(selector);if(cards)document.querySelector(cards);}catch{throw Error('Check the tabs and card selectors.');}
-    const existing=tabItems().find(i=>i.config.trigger.selector===selector);
+    const existing=tabItems().find(i=>i.config.trigger.selector===selector&&i.config.trigger.type===(exit?'tabExit':'tabChange'));
     if(existing)return openTimeline(existing);
+    if(exit)return openTimeline(null,{folder:'Tabs',title:'Tab exit · '+selector,config:{
+      trigger:{type:'tabExit',selector,separate:true,tabStart:'exitProgress',tabPercent:50,tabHeight:true},
+      steps:[{name:'Exit panel',position:0,method:'to',targets:[{scope:'trigger',selector:'&'}],
+        toVars:{opacity:0,y:-12,duration:.22,ease:'power2.in'}}]}});
     const steps=[{name:'Reveal panel',position:0,method:'from',targets:[{scope:'trigger',selector:'&'}],
       toVars:{opacity:0,y:cards?0:14,duration:.42,ease:'power2.out'}}];
     if(cards)steps.push({name:'Stagger cards',position:.04,method:'from',targets:[{scope:'children',selector:cards}],
@@ -661,7 +671,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='tabs'?tabsScreen():moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky','borders'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.29.1</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.30.0</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -827,6 +837,7 @@ Back: data-menu-back="products"</pre>
       case 'borders':case 'sticky':case 'backgrounds':case 'buttons':case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
       case 'tabs':return showModule(key);
       case 'tabs-generate':return generateTabs();
+      case 'tabs-exit':return generateTabs(true);
       case 'tabs-pick':return pick(null,selector=>{tabs.selector=selector;render();});
       case 'transitions':return showModule(key);
       case 'generate-pages':return generatePages();
@@ -1066,7 +1077,7 @@ Back: data-menu-back="products"</pre>
       step()[k]=values;
     }
     mark();
-    if(['t.type','t.slideTitle','t.start','c.flashMode','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
+    if(['t.type','t.tabStart','t.slideTitle','t.start','c.flashMode','t.hoverFallback','s.method','t.clickRestart','t.clickToggleReverse','s.splitText.enabled'].includes(path)||path?.endsWith('.scope'))render();
     else tracks();
     if(path==='t.selector'||path?.startsWith('s.targets.'))inspect();
   });
