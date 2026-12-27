@@ -6,7 +6,7 @@ function clean_effects( $rows ) {
 	if ( ! is_array( $rows ) ) return false;
 	$types = array(
 		'sticky'=>array( 'fixed' ),
-		'borders'=>array( 'profile','box' ),
+		'borders'=>array( 'profile','box','grid' ),
 		'backgrounds'=>array( 'mesh','waves','grainWaves','bloom','aurora','dots','dotField','crosshair','vectors','topography','edgeGlow','drafting','lines','particles','spotlight','rays','beam','tiles','pulse','diamond','cubes','grain','glass','shader' ),
 		'buttons'=>array( 'arrowSlide','arrowUp','arrowCircle','arrowRotate','arrowLong','arrowDouble','arrowDrop','arrowBox','arrowSwitch','arrow','mask','ripple','edge','center','twin','wave','rings','bubble','dot','dotGrow','dotswap','flip','flipDown','flipSide','reel','marquee','marqueeBack','blur','split','prism','prismSide','sweep','anyside','pixels','stripes','strip','layers','rainbow','crystal','micro','shine','outline','lift','press','magnet','stretch','glow','soft','nudge' ),
 	);
@@ -31,6 +31,19 @@ function clean_effects( $rows ) {
 			continue;
 		}
 		if ( 'borders' === $kind ) {
+			if ( 'grid' === $item['effect'] || isset($row['lineWidth']) ) {
+				foreach ( array('edges'=>array('inner','outer','both'),'axes'=>array('both','vertical','horizontal'),'lineStyle'=>array('solid','dashed','dotted')) as $key=>$options ) {
+					if ( ! in_array($row[$key] ?? null,$options,true) ) return false;
+					$item[$key]=$row[$key];
+				}
+				$width=$row['lineWidth'] ?? null;
+				if ( ! is_numeric($width) || ! is_finite((float)$width) || $width<.25 || $width>30 ) return false;
+				$item['lineWidth']=(float)$width;
+				$ink=$row['lineColor'] ?? '';
+				if ( ! is_string($ink) || ! trim($ink) || strlen($ink)>256 || preg_match('/[;{}<>]|url\\s*\\(/i',$ink) ) return false;
+				$item['lineColor']=$ink;
+				$item['subgrids']=! empty($row['subgrids']);
+			}
 			if ( empty( $row['palette'] ) ) return false;
 			foreach ( array( 'follow','hoverOnly','breathe' ) as $flag ) $item[$flag] = ! empty( $row[$flag] );
 			foreach ( array( 'blur'=>array(0,120),'offsetX'=>array(-200,200),'offsetY'=>array(-200,200),'period'=>array(.2,60),'glowAngle'=>array(-360,360) ) as $key=>$bounds ) {

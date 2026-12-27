@@ -14,7 +14,15 @@ A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Me
 
 ## Backgrounds and Buttons
 
+### Nestable Tabs
+
+Design a native Bricks Tabs (Nestable) element. Open **TinkerKit → Nestable Tabs**, target the wrapper (default `.brxe-tabs-nested`), and optionally enter a card selector such as `.plan-card`. Use **Generate timeline** to open a draft in the **Tabs** folder. Choose Publish and Save in GSAP Visual. Generating again for the same selector opens your existing timeline without replacing your edits.
+
+Bricks still switches panels. The **tabChange** event animates the incoming panel only, not the initial page load. Use `trigger | &` for the panel and `children | .plan-card` for cards inside it. Preview animates the current panel; in Live, switch tabs to test. Use a shared wrapper class for several independent groups or a specific class for one group.
+
 ### Borders
+
+Choose **Borders → + Border → Grid lines**. Target the grid or section itself. Inner lines separate adjacent children, outer lines follow the container, and both combines them. Choose vertical for column rules or horizontal for row rules. Set line width, style, opacity, colour (including CSS variables), and screen range. Enable **Include nested CSS subgrids** for dividers inside children that use `subgrid`. The decorative layer does not add spacing or change track sizes.
 
 Choose **Borders → + Border → Background image glow** and pick a Bricks container with one transparent background image (a same-site PNG or WebP works well). Use **Box glow** instead for the container outline. Opaque images cast a rectangular shadow. Keep overflow visible on the container and its parents to let the shadow extend outside.
 

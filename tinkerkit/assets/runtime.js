@@ -536,6 +536,35 @@
     return listeners;
   }
 
+  function activePane(root) {
+    return root.querySelector(':scope > .tab-content > .tab-pane.brx-open');
+  }
+
+  // Bricks owns selection, display and keyboard navigation. Observe its final
+  // panel state rather than guessing the destination from a click or tab ID.
+  function watchTabs(root, config, matches) {
+    let current=activePane(root), timeline;
+    function clear(){
+      if(!timeline)return;
+      timeline.revert();
+      timeline.data.releaseFlips();
+      timeline.data.splits.forEach(split=>split.revert());
+      timeline=null;
+    }
+    function update(){
+      const next=activePane(root);
+      if(next===current)return;
+      clear();
+      current=next;
+      if(!next)return;
+      timeline=buildTimeline(config,next,null,matches);
+      timeline.play();
+    }
+    const observer=new MutationObserver(update);
+    observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+    return ()=>{observer.disconnect();clear();};
+  }
+
   function register(config) {
     if (config.respectReducedMotion !== false && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const media = gsap.matchMedia();
@@ -549,6 +578,10 @@
       if (!conditionMatches(config.condition, matches)) return;
       const triggers = triggerElements(config);
       if (!triggers.length) { console.warn(`[TV GSAP] No trigger found for “${config.name || config.id}”.`); return; }
+      if(config.trigger.type==='tabChange'){
+        const stops=triggers.map(root=>watchTabs(root,config,matches));
+        return ()=>stops.forEach(stop=>stop());
+      }
       const separate = Boolean(config.trigger?.separate);
       const instances = [];
       const localCleanups = [];
@@ -1061,7 +1094,7 @@
         }
       },
       inspect(config, stepIndex, field) {
-        const triggers = triggerElements(config);
+        const triggers = config.trigger.type==='tabChange'?triggerElements(config).map(activePane).filter(Boolean):triggerElements(config);
         const contexts = config.trigger?.separate ? triggers : triggers.slice(0, 1);
         if (field === 'trigger.selector') return triggers;
         if (field === 'trigger.reverseSelector') {
@@ -1078,7 +1111,7 @@
       },
       play(config) {
         reset();
-        const triggers = triggerElements(config);
+        const triggers = config.trigger.type==='tabChange'?triggerElements(config).map(activePane).filter(Boolean):triggerElements(config);
         const matches = screenMatches();
         if (!conditionMatches(config.condition, matches)) return 'The timeline is outside its configured screen size.';
         if (!triggers.length) return 'No trigger matches this page.';

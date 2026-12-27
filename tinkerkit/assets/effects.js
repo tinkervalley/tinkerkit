@@ -62,7 +62,7 @@
   }
 };
   const types={
-    borders:{profile:'Background image glow',box:'Box glow'},
+    borders:{grid:'Grid lines',profile:'Background image glow',box:'Box glow'},
     sticky:{fixed:'Fixed background'},
     backgrounds:{mesh:'Mesh gradient',waves:'Silk waves',grainWaves:'Grain waves',bloom:'Colour bloom',aurora:'Aurora',dots:'Dot grid',dotField:'Dot grid family',topography:'Topography',crosshair:'Crosshair grid',vectors:'Vector field',edgeGlow:'Edge glow',drafting:'Drafting grid',lines:'Flowing lines',particles:'Particle network',spotlight:'Spotlight',rays:'Prism rays',beam:'Stage light',tiles:'Tile trail',pulse:'Pulse tiles',diamond:'Diamond tiles',cubes:'Rising cubes',grain:'Film grain',glass:'Fluted glass',shader:'Custom GLSL'},
     buttons:Object.assign({},...Object.values(groups))
@@ -326,7 +326,7 @@ void main(){
   gl_FragColor = vec4(color, 1.0);
 }`;
   const defaults=kind=>kind==='borders'?{
-    ...defaults('backgrounds'),kind,effect:'profile',blur:22,offsetX:0,offsetY:0,glowAngle:115,
+    ...defaults('backgrounds'),kind,effect:'profile',edges:'inner',axes:'both',lineWidth:1,lineColor:'var(--color-ink, #888888)',lineStyle:'solid',subgrids:true,blur:22,offsetX:0,offsetY:0,glowAngle:115,
     follow:false,breathe:true,period:4,hoverOnly:false,opacity:.75,
     palette:['var(--color-accent, #67d8ff)','#a787ff']
   }:kind==='sticky'?{kind,name:'',selector:'',published:false,screen:'mobileDown',effect:'fixed'}:({kind,name:'',selector:'',published:false,screen:'all',effect:kind==='buttons'?'sweep':'mesh',
@@ -681,7 +681,88 @@ void main(){
   }
   // Cut the original silhouette out of the blurred image. Only the light
   // outside the alpha contour remains; Bricks paints the actual image.
+  // Measure laid-out neighbours, not nth-child: spanning items, subgrids
+  // and incomplete rows need separators only where two cells actually meet.
+  function gridBorders(host,r,clean){
+    const node=layer(host,'grid-lines');
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    svg.append(path);node.append(svg);
+    Object.assign(svg.style,{display:'block',width:'100%',height:'100%',fill:'none',stroke:r.lineColor,
+      strokeWidth:String(r.lineWidth),opacity:String(r.opacity)});
+    if(r.lineStyle==='dashed')path.setAttribute('stroke-dasharray',4*r.lineWidth+' '+3*r.lineWidth);
+    if(r.lineStyle==='dotted'){
+      path.setAttribute('stroke-linecap','round');
+      path.setAttribute('stroke-dasharray','.01 '+3*r.lineWidth);
+    }
+    let frame;
+    const observed=new Set();
+    const resize=new ResizeObserver(schedule);
+    function draw(){
+      frame=0;
+      const base=node.getBoundingClientRect();
+      const width=node.clientWidth,height=node.clientHeight;
+      if(!base.width||!base.height)return;
+      const x=n=>(n-base.left)*width/base.width,y=n=>(n-base.top)*height/base.height;
+      const watch=new Set([host]),lines=new Set();
+      const vertical=r.axes!=='horizontal',horizontal=r.axes!=='vertical';
+      const inset=r.lineWidth/2;
+      if(r.edges!=='inner'){
+        for(const a of [inset,width-inset])if(vertical)lines.add('M'+a+' 0V'+height);
+        for(const b of [inset,height-inset])if(horizontal)lines.add('M0 '+b+'H'+width);
+      }
+      function visit(grid){
+        const cells=[];
+        for(const el of grid.children){
+          if(el.hasAttribute('data-tke-layer'))continue;
+          const css=getComputedStyle(el);
+          if(css.position==='absolute'||css.position==='fixed')continue;
+          watch.add(el);
+          const rect=el.getBoundingClientRect();
+          if(!rect.width||!rect.height)continue;
+          cells.push({l:x(rect.left),t:y(rect.top),r:x(rect.right),b:y(rect.bottom)});
+          if(r.subgrids&&(css.gridTemplateRows.startsWith('subgrid')||css.gridTemplateColumns.startsWith('subgrid')))visit(el);
+        }
+        // Walk outward from each edge, consuming only the overlapping
+        // intervals. A wide cell may have several narrower neighbours.
+        function divide(v){
+          const [start,end,lo,hi]=v?['l','r','t','b']:['t','b','l','r'];
+          cells.sort((a,b)=>a[start]-b[start]);
+          for(const cell of cells){
+            let open=[[cell[lo],cell[hi]]];
+            for(const other of cells){
+              if(other===cell||other[start]<cell[end]-.5)continue;
+              const mid=(cell[end]+other[start])/2;
+              const next=[];
+              for(const [a,b] of open){
+                const from=Math.max(a,other[lo]),to=Math.min(b,other[hi]);
+                if(to-from<.5){next.push([a,b]);continue;}
+                lines.add(v?'M'+mid+' '+from+'V'+to:'M'+from+' '+mid+'H'+to);
+                if(from>a+.5)next.push([a,from]);
+                if(to<b-.5)next.push([to,b]);
+              }
+              open=next;
+              if(!open.length)break;
+            }
+          }
+        }
+        if(vertical)divide(true);
+        if(horizontal)divide(false);
+      }
+      if(r.edges!=='outer')visit(host);
+      for(const el of observed)if(!watch.has(el)){resize.unobserve(el);observed.delete(el);}
+      for(const el of watch)if(!observed.has(el)){resize.observe(el);observed.add(el);}
+      path.setAttribute('d',[...lines].join(' '));
+    }
+    function schedule(){if(!frame)frame=requestAnimationFrame(draw);}
+    const changes=new MutationObserver(schedule);
+    changes.observe(host,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style']});
+    window.addEventListener('resize',schedule);
+    resize.observe(host);observed.add(host);draw();
+    clean.push(()=>{changes.disconnect();resize.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',schedule);node.remove();});
+  }
   function border(host,r,clean){
+    if(r.effect==='grid')return gridBorders(host,r,clean);
     // Keep the oversized mask out of the page's scrollable area.
     const wrapper=layer(host,'border-clip');
     const node=layer(wrapper,'border');

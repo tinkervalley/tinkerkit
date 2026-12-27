@@ -220,6 +220,12 @@ $savedBorder=TinkerValley\Kit\clean_effects(array($border))[0];
 check_value($savedBorder['offsetY'],-8.0);
 check_value($savedBorder['follow'],true);
 check_value($savedBorder['palette'],$border['palette']);
+$lines=array_merge($border,array('effect'=>'grid','lineColor'=>'var(--ink)','lineWidth'=>1.5,'subgrids'=>true,
+	'lineStyle'=>'dashed','axes'=>'vertical','edges'=>'inner'));
+$savedLines=TinkerValley\Kit\clean_effects(array($lines))[0];
+foreach(array('lineColor','lineWidth','subgrids','lineStyle','axes','edges') as $key)check_value($savedLines[$key],$lines[$key]);
+$lines['axes']='invalid';
+check_value(TinkerValley\Kit\clean_effects(array($lines)),false);
 $border['blur']=-10;
 check_value(TinkerValley\Kit\clean_effects(array($border)),false);
 $grid['trigger']='always';

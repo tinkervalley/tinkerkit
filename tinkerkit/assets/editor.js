@@ -298,11 +298,11 @@ Back: data-menu-back="products"</pre>
         'Plays past the viewport’s scroll offset and reverses above it.')+' Use trigger | &amp; for the header or children | .logo for elements inside it. Use position 0 to animate them together. Scroll in Live to test. Publish both Sticky Header and this timeline.</p>' :
       item.config.sliderCard ? '<p>Slider · '+esc(item.config.sliderCard.id)+' · '+esc(item.config.sliderCard.viewport)+'</p><p>Each card is its own trigger. The timeline plays to the Bricks design on activation and reverses on exit. Use trigger | &amp; for the card or children for its contents. Live follows the canvas viewport and slider inheritance. Publish both the slider and this timeline.</p>' :
       item.config.menuRole ? '<p>Menu Builder · '+esc(item.config.menuSet)+' · '+esc(item.config.menuRole)+' · Managed click interaction. Edit the animation steps below.</p>' :
-      field('t.type','Event',['load','pageExit','pageEntrance','hover','click','scroll','dblclick','focus','custom','manual']) +
+      field('t.type','Event',['load','pageExit','pageEntrance','hover','click','scroll','dblclick','focus','tabChange','custom','manual']) +
       (t.type==='load'?startFields('t'):'')+
       (['pageExit','pageEntrance'].includes(t.type)?'<p>Enable Page Transitions in the workspace. Use document scope to target any element. Leave the trigger selector blank for the whole document. Exit runs before navigation; entrance runs on the destination.</p>':'')+
       field('t.selector','Trigger selector') + button('pick','⌖ Pick from canvas') +
-      check('t.separate','Handle triggers separately')) +
+      (t.type==='tabChange'?'<p>Target the Tabs wrapper. Each group runs independently. Trigger | &amp; is the newly active panel; children | .plan-card finds only cards in that panel. Preview uses the current panel.</p>':check('t.separate','Handle triggers separately'))) +
       selectorHelp() + dynamicHelp() +
       (['hover','click','focus'].includes(t.type) ? check('t.reverseOnLeave','Reverse on leave') : '') +
       (t.type==='hover' ? field('t.hoverFallback','Switch hover to click',['none','mobileDown','tabletDown','touch']) : '') +
@@ -487,6 +487,29 @@ Back: data-menu-back="products"</pre>
     filter='';collapsed.delete(folder);mark();showModule('visual');
     message('Publish your transition drafts and Save to use them.');
   }
+  const tabs={selector:'.brxe-tabs-nested',cards:'',stagger:.08};
+  const tabItems=()=>library.items.filter(i=>i.config.trigger.type==='tabChange');
+  function tabsScreen(){
+    return '<h3>Nestable Tabs</h3><p>Use the native Bricks Tabs (Nestable) element. Bricks handles switching. Each newly opened panel gets its own entrance.</p>'+
+      '<label>Tabs wrapper selector<input data-tabs="selector" value="'+esc(tabs.selector)+'"></label>'+button('tabs-pick','Pick tabs wrapper')+
+      '<label>Cards inside each panel (optional)<input data-tabs="cards" placeholder=".plan-card" value="'+esc(tabs.cards)+'"></label>'+
+      '<label>Stagger (seconds)<input type="number" min="0" step="any" data-tabs="stagger" value="'+tabs.stagger+'"></label>'+
+      button('tabs-generate','Generate timeline','accent')+
+      '<p>Enter a shared card class to stagger matching items. Leave blank to animate just the panel. Publish the timeline in GSAP Visual and save. Generating again opens your existing timeline.</p>'+
+      tabItems().map((i,n)=>button('tabs-open:'+n,esc(i.title))).join('');
+  }
+  function generateTabs(){
+    const selector=tabs.selector.trim(),cards=tabs.cards.trim();
+    if(!selector||!Number.isFinite(tabs.stagger)||tabs.stagger<0)throw Error('Enter a tabs selector and a non-negative stagger.');
+    try{document.querySelector(selector);if(cards)document.querySelector(cards);}catch{throw Error('Check the tabs and card selectors.');}
+    const existing=tabItems().find(i=>i.config.trigger.selector===selector);
+    if(existing)return openTimeline(existing);
+    const steps=[{name:'Reveal panel',position:0,method:'from',targets:[{scope:'trigger',selector:'&'}],
+      toVars:{opacity:0,y:cards?0:14,duration:.42,ease:'power2.out'}}];
+    if(cards)steps.push({name:'Stagger cards',position:.04,method:'from',targets:[{scope:'children',selector:cards}],
+      toVars:{opacity:0,y:24,stagger:tabs.stagger,duration:.7,ease:'expo.out'}});
+    openTimeline(null,{folder:'Tabs',title:'Tab change · '+selector,config:{trigger:{type:'tabChange',selector,separate:true},steps}});
+  }
   let headerPreview=false;
   const headerItems=role=>library.items.filter(i=>i.config.stickyHeader && (!role||i.config.stickyHeader===role));
   const publishedHeader=role=>headerItems(role).filter(i=>i.status==='publish' && i.config.enabled);
@@ -590,7 +613,7 @@ Back: data-menu-back="products"</pre>
     filter='';collapsed.delete(entry.folder);
     showModule('visual');
     changeView(entry);
-    if(!existing)message((draft.config.stickyHeader?'Sticky Header':'Slider')+' draft created. Save to keep it.');
+    if(!existing)message((draft.folder)+' draft created. Save to keep it.');
   }
   const sliders=window.TVKitSliderEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick,openTimeline});
   const effects=window.TVKitEffectsEditor({app,esc,button,canvas,mark,render,library:()=>library,message,pick});
@@ -625,15 +648,16 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="transitions"><b>⇢</b><span>Page Transitions<small>Navigation &amp; entrance timing</small></span>›</button>
           <button class="module" data-act="menus"><b>☰</b><span>Menu Builder<small>Desktop panels &amp; mobile navigation</small></span>›</button>
           <button class="module" data-act="header"><b>↕</b><span>Sticky Header<small>Sticky positioning &amp; scroll states</small></span>›</button>
+          <button class="module" data-act="tabs"><b>▤</b><span>Nestable Tabs<small>Panel transitions &amp; card staggers</small></span>›</button>
           <button class="module" data-act="sliders"><b>▥</b><span>Sliders<small>Responsive card rails &amp; swiping</small></span>›</button>
           <button class="module" data-act="hotspots"><b>◎</b><span>Image Hotspots<small>Interactive pins &amp; guided tours</small></span>›</button>
           <button class="module" data-act="backgrounds"><b>◒</b><span>Backgrounds<small>Animated layers &amp; shaders</small></span>›</button>
-          <button class="module" data-act="borders"><b>▢</b><span>Borders<small>Image shadows &amp; breathing glows</small></span>›</button>
+          <button class="module" data-act="borders"><b>▢</b><span>Borders<small>Grid dividers, outlines &amp; glows</small></span>›</button>
           <button class="module" data-act="sticky"><b>▧</b><span>Sticky Backgrounds<small>Fixed Bricks images on mobile</small></span>›</button>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
-          `:moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky','borders'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.28.0</small></footer></aside>`;
+          `:moduleName==='tabs'?tabsScreen():moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky','borders'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
+        <output role="status"></output><footer>Tinker Valley <small>0.29.0</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -782,6 +806,7 @@ Back: data-menu-back="products"</pre>
     link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   async function action(key) {
+    if(key.startsWith('tabs-open:'))return openTimeline(tabItems()[Number(key.split(':')[1])]);
     if(key.startsWith('open-phase:'))return openTimeline(phaseItem(key.split(':')[1]));
     if(key.startsWith('fx-'))return effects.action(key);
     if(key.startsWith('pin-')) {reset();return hotspots.action(key);}
@@ -796,6 +821,9 @@ Back: data-menu-back="products"</pre>
     }
     switch(key) {
       case 'borders':case 'sticky':case 'backgrounds':case 'buttons':case 'home':case 'visual':case 'menus':case 'sliders':case 'hotspots':case 'header':showModule(key);return;
+      case 'tabs':return showModule(key);
+      case 'tabs-generate':return generateTabs();
+      case 'tabs-pick':return pick(null,selector=>{tabs.selector=selector;render();});
       case 'transitions':return showModule(key);
       case 'generate-pages':return generatePages();
       case 'header-timeline':return generateHeader();
@@ -986,6 +1014,7 @@ Back: data-menu-back="products"</pre>
       library.transitions[key]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
       mark();if(key==='start')render();return;
     }
+    if(el.dataset.tabs){tabs[el.dataset.tabs]=el.type==='number'?el.valueAsNumber:el.value;return;}
     if(el.dataset.fx||el.dataset.swatch)return effects.input(el);
     if(el.dataset.header)return headerInput(el);
     if(el.dataset.slider)return sliders.input(el);

@@ -125,6 +125,7 @@ My background idea: `;
       for(const key of ['gridParams','params'])for(const v of Object.values(r[key]||{})){
         if(typeof v==='string'&&!fx.validColour(v))throw Error('Use #RRGGBB or var(--colour-name) for shader colours.');
       }
+      if(r.effect==='grid'&&(!CSS.supports('color',r.lineColor)||r.lineWidth<.25||r.lineWidth>30))throw Error('Check the grid line colour and width.');
       if(!r.published)continue;
       if(!r.selector.trim())throw Error('Enter a selector for '+(r.name||r.effect)+'.');
       for(const selector of [r.selector,r.source,r.texture==='image'?r.image:'']){
@@ -151,7 +152,7 @@ My background idea: `;
     const bg=kind==='backgrounds'||border;
     const sticky=kind==='sticky';
     if(!row)return '<h3>'+title()+'</h3>'+button('fx-new',border?'+ Border':sticky?'+ Section':bg?'+ Background':'+ Button style','accent')+
-      '<p>'+(border?'Add light around a transparent background image or the container itself.':sticky?'Choose a section with a Bricks background image. Set Attachment to Fixed in Bricks for desktop. TinkerKit handles mobile.':bg?'Stack layers by targeting the same selector. Later layers appear on top.':'Target existing Bricks buttons by class. The first matching style wins.')+'</p>'+
+      '<p>'+(border?'Draw grid dividers and section outlines, or add a glow around a transparent background image.':sticky?'Choose a section with a Bricks background image. Set Attachment to Fixed in Bricks for desktop. TinkerKit handles mobile.':bg?'Stack layers by targeting the same selector. Later layers appear on top.':'Target existing Bricks buttons by class. The first matching style wins.')+'</p>'+
       items().map((r,i)=>'<button class="module" data-act="fx-open-'+i+'"><span>'+esc(r.name||r.selector||'Untitled')+'<small>'+esc(fx.types[kind][r.effect])+' · '+(r.published?'Published':'Draft')+'</small></span>›</button>').join('');
     const field=(key,label,options=null)=>'<label>'+label+(options?
       '<select data-fx="'+key+'">'+options.map(v=>'<option '+(row[key]===v?'selected':'')+' value="'+v+'">'+(v==='always'?'Always visible':v)+'</option>').join('')+'</select>':
@@ -163,6 +164,18 @@ My background idea: `;
     const intro=button('fx-back','‹ '+title())+'<h3>'+esc(fx.types[kind][type])+'</h3>'+
       check('preview','Preview in canvas',preview)+check('published','Publish on Save')+
       field('name','Name')+field('selector','Target selector')+button('fx-pick','Pick from canvas');
+    if(border){
+      row.edges??='inner';row.axes??='both';row.lineStyle??='solid';row.lineWidth??=1;
+      row.lineColor??='var(--color-ink, #888888)';row.subgrids??=true;
+    }
+    const borderModes=()=>'<div>'+Object.entries(fx.types.borders).map(([id,label])=>button('fx-type-'+id,label,id===type?'accent':'')).join('')+'</div>';
+    if(border&&type==='grid')return intro+'<h3>Effect</h3>'+borderModes()+
+      '<p>Pick the grid or section, not a cell. Inner lines sit between adjacent children. Outer lines follow the target edges.</p>'+
+      field('edges','Borders',['inner','outer','both'])+field('axes','Direction',['both','vertical','horizontal'])+
+      field('lineStyle','Line style',['solid','dashed','dotted'])+color('lineColor','Line colour · CSS variables supported')+
+      '<div class="pair">'+number('lineWidth','Width (px)',.25,30)+number('opacity','Opacity',0,1)+'</div>'+
+      (row.edges==='outer'?'':check('subgrids','Include nested CSS subgrids'))+
+      field('screen','Screen',Object.keys(fx.screens))+'<hr>'+button('fx-copy','Duplicate')+button('fx-remove','Delete','danger');
     if(sticky)return intro+'<label>Apply on<select data-fx="screen">'+
       Object.entries({mobilePortrait:'Portrait only (≤477px)',mobileDown:'Mobile (≤767px)',tabletDown:'Tablet and mobile (≤991px)'}).map(([key,label])=>
         '<option value="'+key+'" '+(row.screen===key?'selected':'')+'>'+label+'</option>').join('')+
@@ -189,7 +202,7 @@ My background idea: `;
     });
     const tiles=group=>'<div class="fx-grid">'+Object.entries(group).map(([k,name])=>
       '<button type="button" class="fx-tile" aria-pressed="'+(k===type)+'" data-act="fx-type-'+k+'"><span data-sample="'+k+'">'+(bg?'':k==='arrow'?'Try <i>→</i>':'Try me')+'</span>'+name+'</button>').join('')+'</div>';
-    const grid=border?'<div class="pair">'+Object.entries(fx.types.borders).map(([id,label])=>button('fx-type-'+id,label,id===type?'accent':'')).join('')+'</div>':bg?tiles(fx.types[kind]):Object.entries(fx.groups).map(([group,presets])=>
+    const grid=border?borderModes():bg?tiles(fx.types[kind]):Object.entries(fx.groups).map(([group,presets])=>
       '<details class="fx-group" '+(presets[type]?'open':'')+'><summary>'+group+' · '+Object.keys(presets).length+'</summary>'+tiles(presets)+'</details>').join('');
     let html=intro+
       '<h3>Effect</h3>'+grid+'<h3>Appearance</h3>';
@@ -394,7 +407,7 @@ My background idea: `;
     if(el.dataset.swatch)el.nextElementSibling.value=el.value;
     if(el.previousElementSibling?.dataset.swatch && /^#[a-f0-9]{6}$/i.test(el.value))el.previousElementSibling.value=el.value;
     mark();
-    if(['breathe','follow','hoverOnly','layout','keepInk','forceColor','texture','trigger'].includes(key))render();
+    if(['edges','breathe','follow','hoverOnly','layout','keepInk','forceColor','texture','trigger'].includes(key))render();
     clearTimeout(timer);timer=setTimeout(show,160);
   }
   return {stop,screen,action,input,validate};

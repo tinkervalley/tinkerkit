@@ -15,6 +15,20 @@ const assert=require('node:assert/strict');
     },[kind,effect]);
     const types=await page.evaluate(()=>TVKitEffects.types);
     await page.evaluate(()=>{
+      document.body.insertAdjacentHTML('beforeend','<section id="grid" style="display:grid;width:310px;grid-template-columns:repeat(3,1fr);gap:5px;grid-auto-rows:50px"><div style="display:grid;grid-column:span 2;grid-template-columns:subgrid"><i></i><i></i></div><div></div><div></div><div></div></section>');
+      window.gridRule={...TVKitEffects.defaults('borders'),effect:'grid',selector:'#grid'};
+      TVKitEffects.apply([gridRule]);
+    });
+    const lines=page.locator('#grid path');
+    assert.equal((await lines.getAttribute('d')).split('M').length-1,5);
+    await page.evaluate(()=>TVKitEffects.apply([{...gridRule,axes:'vertical',subgrids:false}]));
+    assert.equal((await lines.getAttribute('d')).split('M').length-1,2);
+    await page.evaluate(()=>document.querySelector('#grid').style.width='410px');
+    await page.waitForFunction(()=>!document.querySelector('#grid path').getAttribute('d').includes('102.5'));
+    await page.evaluate(()=>TVKitEffects.apply([{...gridRule,axes:'horizontal',edges:'outer'}]));
+    assert.equal((await lines.getAttribute('d')).split('M').length-1,2);
+    await page.evaluate(()=>{TVKitEffects.reset();document.querySelector('#grid').remove();});
+    await page.evaluate(()=>{
       const box=document.querySelector('.box');
       box.style.backgroundImage='url("data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=")';
       box.style.backgroundSize='cover';
