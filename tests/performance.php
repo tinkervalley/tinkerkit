@@ -81,6 +81,19 @@ function wp_remote_retrieve_header( $r, $key ) { return $GLOBALS['headers'][$key
 function wp_remote_retrieve_body() { return $GLOBALS['body'] ?? '<html>Guest</html>'; }
 function wp_remote_retrieve_response_code() { return $GLOBALS['code'] ?? 200; }
 function wp_cache_delete() {}
+if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
+	class WP_HTML_Tag_Processor {
+		private $tags;
+		private $index = -1;
+		function __construct( $html ) {
+			$doc = new DOMDocument();
+			$doc->loadHTML( $html );
+			$this->tags = $doc->getElementsByTagName( '*' );
+		}
+		function next_tag() { return ++$this->index < $this->tags->length; }
+		function get_attribute( $name ) { return $this->tags->item( $this->index )->getAttribute( $name ); }
+	}
+}
 function wp_mkdir_p( $dir ) { return is_dir( $dir ) || mkdir( $dir, 0755, true ); }
 function wp_get_upload_dir() { return array( 'basedir'=>WP_CONTENT_DIR . '/uploads' ); }
 $headers = array( 'content-type'=>'text/html', 'x-tinkerkit-public'=>'yes' );
@@ -88,6 +101,14 @@ $root = WP_CONTENT_DIR . '/tinkerkit';
 wp_mkdir_p( $root );
 touch( $root . '/cache.enabled' );
 $url = home_url() . '/';
+$guest = '<html><style>#wpadminbar{display:none}</style><script>window.config={"exclude":".no-transition, #wpadminbar"};</script><div data-id="wpadminbar"></div></html>';
+$body = $guest;
+test_tk( 'cached' === P::warm( $url ) );
+foreach ( array( '<div class="bar" id="wpadminbar"></div>', "<div ID = 'wpadminbar'></div>", '<div id=wpadminbar></div>', '<input name="_wpnonce">', '<input name="post_password">' ) as $protected ) {
+	$body = str_replace( '</html>', $protected . '</html>', $guest );
+	test_tk( 'skipped' === P::warm( $url, $reason ) && file_get_contents( P::page_file( $url ) ) === $guest );
+}
+unset( $body );
 test_tk( 'cached' === P::warm( $url ) );
 test_tk( file_get_contents( P::page_file( $url ) ) === wp_remote_retrieve_body() );
 test_tk( gzdecode( file_get_contents( P::page_file( $url ) . '.gz' ) ) === wp_remote_retrieve_body() );

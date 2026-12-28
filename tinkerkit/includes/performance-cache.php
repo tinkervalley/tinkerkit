@@ -128,7 +128,15 @@ trait Performance_Cache {
 		if ( 0 !== stripos( $get( 'content-type' ), 'text/html' ) ) return 'Not HTML';
 		if ( strlen( $html ) >= 5242880 ) return 'Reached the 5 MiB response limit';
 		if ( false === stripos( $html, '</html>' ) ) return 'Incomplete HTML';
-		if ( preg_match( '/_wpnonce|wpadminbar|name=["\x27]post_password/i', $html, $m ) ) return 'Protected or personalized markup: ' . $m[0];
+		if ( preg_match( '/_wpnonce|name=["\x27]post_password/i', $html, $m ) ) return 'Protected or personalized markup: ' . $m[0];
+		// Page Transitions includes #wpadminbar in its public link exclusions.
+		if ( false !== stripos( $html, 'wpadminbar' ) ) {
+			$tags = new \WP_HTML_Tag_Processor( $html );
+			while ( $tags->next_tag() ) {
+				if ( 0 === strcasecmp( (string) $tags->get_attribute( 'id' ), 'wpadminbar' ) )
+					return 'Protected or personalized markup: wpadminbar';
+			}
+		}
 		return '';
 	}
 
