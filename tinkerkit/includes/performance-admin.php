@@ -101,7 +101,8 @@ if ( 'cron' === $tab ) :
 	<?php endforeach; ?>
 	</tbody></table></details>
 	<h3>Additional preload rules</h3>
-	<p>Each row adds one action. Combine rows for multiple actions. The changed post is unavailable after deletion or on a timer.</p>
+	<p>Publishing or updating a public post or page automatically queues a preload. The existing copy stays live until a successful refresh. Old URLs are cleared when content moves or stops being public.</p>
+	<p>Add rules for related pages and archives. Combine rows for multiple actions.</p>
 	<?php
 	$types = self::types();
 	$pages = array( 0=>'Select page' );
@@ -117,7 +118,7 @@ if ( 'cron' === $tab ) :
 		echo '<span data-day>';
 		$select( $n.'[day]', array( 'Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday' ), $r['day'] ?? 1, 'Weekday' );
 		echo '</span></td><td>';
-		$select( $n.'[action]', array( 'changed'=>'Changed post','type'=>'All in type + archive','archive'=>'Archive','page'=>'Specific page','all'=>'Entire site','missing'=>'Uncached pages' ), $r['action'] ?? 'type', 'Action' );
+		$select( $n.'[action]', array( 'type'=>'All in type + archive','archive'=>'Archive','page'=>'Specific page','all'=>'Entire site','missing'=>'Uncached pages' ), $r['action'] ?? 'type', 'Action' );
 		echo '</td><td><span data-type>';
 		$select( $n.'[type]', $types, $r['type'] ?? 'post', 'Target post type' );
 		echo '</span><span data-page>';
@@ -126,7 +127,7 @@ if ( 'cron' === $tab ) :
 	};
 	?>
 	<div style="overflow:auto"><table class="widefat striped"><thead><tr><th>Trigger</th><th>Source / schedule</th><th>Preload</th><th>Target</th><th></th></tr></thead>
-	<tbody id="tk-rules"><?php foreach ( $s['rules'] as $i=>$r ) $rule( $i, $r ); ?></tbody></table></div>
+	<tbody id="tk-rules"><?php foreach ( array_values( array_filter( $s['rules'], static function ( $r ) { return 'changed' !== $r['action']; } ) ) as $i=>$r ) $rule( $i, $r ); ?></tbody></table></div>
 	<template id="tk-template"><?php $rule( 'NEW', array() ); ?></template>
 	<p><button type="button" id="tk-add" class="button">+ Add rule</button></p>
 	<script>

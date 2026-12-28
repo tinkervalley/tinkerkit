@@ -131,6 +131,43 @@ P::cache_batch( 1 );
 test_tk( 0 === P::status( 'cache' )['pending'] && 1 === P::status( 'cache' )['failed'] );
 $timeout = false;
 $code = 200;
+$test_types = array( (object) array( 'name'=>'post', 'labels'=>(object) array( 'name'=>'Posts' ) ) );
+$article = (object) array( 'ID'=>42, 'post_type'=>'post', 'post_status'=>'publish', 'post_password'=>'', 'url'=>home_url( '/article/' ) );
+$article_file = P::page_file( $article->url );
+P::changed( 'publish', 'draft', $article );
+test_tk( 1 === P::status( 'cache' )['pending'] );
+P::cache_batch();
+$body = '<html>Updated</html>';
+foreach ( array( 503, 200 ) as $code ) {
+	P::before_update( 42 );
+	P::changed( 'publish', 'publish', $article );
+	test_tk( 1 === P::status( 'cache' )['pending'] && '<html>Guest</html>' === file_get_contents( $article_file ) );
+	P::cache_batch();
+	$expected = 200 === $code ? $body : '<html>Guest</html>';
+	test_tk( $expected === file_get_contents( $article_file ) && $expected === gzdecode( file_get_contents( $article_file . '.gz' ) ) );
+}
+P::before_update( 42 );
+$article->url = home_url( '/renamed/' );
+P::changed( 'publish', 'publish', $article );
+test_tk( ! file_exists( $article_file ) && ! file_exists( $article_file . '.gz' ) );
+rmdir( dirname( $article_file ) );
+P::cache_batch();
+$article_file = P::page_file( $article->url );
+test_tk( $body === file_get_contents( $article_file ) );
+foreach ( array( 'publish', 'private', 'deleted' ) as $status ) {
+	if ( 'deleted' !== $status ) P::before_update( 42 );
+	$article->post_password = 'publish' === $status ? 'protected' : '';
+	P::changed( $status, 'publish', $article );
+	test_tk( ! file_exists( $article_file ) && ! file_exists( $article_file . '.gz' ) && ! P::status( 'cache' )['pending'] );
+	if ( 'deleted' !== $status ) {
+		$article->post_password = '';
+		P::changed( 'publish', $status, $article );
+		P::cache_batch();
+		test_tk( is_file( $article_file ) );
+	}
+}
+rmdir( dirname( $article_file ) );
+unset( $test_types, $article, $body );
 wp_mkdir_p( WP_CONTENT_DIR . '/uploads/2026' );
 file_put_contents( WP_CONTENT_DIR . '/uploads/2026/photo.jpg.avif', 'avif' );
 file_put_contents( WP_CONTENT_DIR . '/uploads/2026/photo.jpg.webp', 'webp' );
@@ -188,7 +225,11 @@ function wp_nonce_field() {}
 function submit_button() {}
 function checked() { return ''; }
 function selected() { return ''; }
-function get_post_types() { return array(); }
+function get_post_types() { return $GLOBALS['test_types'] ?? array(); }
+function is_post_type_viewable() { return true; }
+function is_post_type_hierarchical() { return false; }
+function get_post( $id ) { return $GLOBALS['article'] ?? null; }
+function get_permalink( $post ) { return $post->url; }
 function get_pages() { return array(); }
 function wp_image_editor_supports() { return ! empty( $GLOBALS['codec'] ); }
 function get_attached_file( $id ) { return WP_CONTENT_DIR . '/uploads/2026/photo.jpg'; }

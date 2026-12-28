@@ -397,7 +397,7 @@ trait Performance_Cache {
 		return get_post_type_archive_link( $type );
 	}
 
-	private static function target( $rule, $id = 0 ) {
+	private static function target( $rule ) {
 		switch ( $rule['action'] ) {
 			case 'all':
 			case 'missing':
@@ -408,7 +408,6 @@ trait Performance_Cache {
 			case 'type': self::queue( array( 'type'=>$rule['type'] ) ); break;
 			case 'archive': self::queue( array( 'url'=>self::archive_url( $rule['type'] ) ) ); break;
 			case 'page': self::queue( array( 'id'=>$rule['page'] ) ); break;
-			case 'changed': if ( $id ) self::queue( array( 'id'=>$id ) ); break;
 		}
 	}
 
@@ -457,14 +456,21 @@ trait Performance_Cache {
 			if ( ! empty( $state['pending'] ) ) self::schedule_worker();
 		} finally { fclose( $lock ); }
 	}
-	public static function invalidate( $post ) {
-		if ( ! self::config()['cache'] || 'publish' !== $post->post_status || ! isset( self::types()[$post->post_type] ) ) return;
-		update_option( 'tvkit_epoch', wp_generate_uuid4(), false );
-		$url = get_permalink( $post );
-		$file = self::page_file( $url );
-		if ( $file ) self::delete_cache_file( $file );
+
+	private static $previous_pages = array();
+
+	// Resolve the old path before WordPress changes slugs, parents or visibility.
+	public static function before_update( $id ) {
+		unset( self::$previous_pages[$id] );
+		$post = get_post( $id );
+		if ( ! $post || 'publish' !== $post->post_status || ! isset( self::types()[$post->post_type] ) ) return;
+		self::$previous_pages[$id] = array( self::page_file( get_permalink( $post ) ), $post->post_type );
+	}
+
+	private static function remove_page( $file, $type ) {
+		self::delete_cache_file( $file );
 		// A parent's slug can change every descendant permalink, even without a child save.
-		if ( $file && is_post_type_hierarchical( $post->post_type ) && dirname( $file ) !== self::dir() . '/cache' ) {
+		if ( is_post_type_hierarchical( $type ) && dirname( $file ) !== self::dir() . '/cache' ) {
 			$dir = dirname( $file );
 			if ( is_dir( $dir ) && ! is_link( $dir ) ) {
 				$it = new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS );
@@ -478,11 +484,23 @@ trait Performance_Cache {
 
 	public static function changed( $new, $old, $post ) {
 		$s = self::config();
-		if ( ! $s['cache'] || ! isset( self::types()[$post->post_type] ) || ( 'publish' !== $new && 'publish' !== $old ) ) return;
-		self::invalidate( $post );
-		$id = 'publish' === $new ? $post->ID : 0;
-		$event = ! $id ? 'delete' : ( 'publish' === $old ? 'update' : 'add' );
+		$previous = self::$previous_pages[$post->ID] ?? null;
+		unset( self::$previous_pages[$post->ID] );
+		if ( ! $s['cache'] || ( 'publish' !== $new && 'publish' !== $old ) ) return;
+		$supported = isset( self::types()[$post->post_type] );
+		if ( ! $supported && ! $previous ) return;
+		update_option( 'tvkit_epoch', wp_generate_uuid4(), false );
+		$url = $supported ? get_permalink( $post ) : false;
+		$file = self::page_file( $url );
+		$public = 'publish' === $new && '' === $post->post_password;
+		// Keep a working copy until store() replaces it, but never serve a retired URL.
+		if ( $previous && $previous[0] && $previous[0] !== $file )
+			self::remove_page( $previous[0], $previous[1] );
+		if ( ! $supported ) return;
+		if ( $file && $public ) self::queue( array( 'url'=>$url ) );
+		elseif ( $file ) self::remove_page( $file, $post->post_type );
+		$event = 'publish' !== $new ? 'delete' : ( 'publish' === $old ? 'update' : 'add' );
 		foreach ( $s['rules'] as $r )
-			if ( in_array( $r['event'], array( 'change', $event ), true ) && $r['source'] === $post->post_type ) self::target( $r, $id );
+			if ( in_array( $r['event'], array( 'change', $event ), true ) && $r['source'] === $post->post_type ) self::target( $r );
 	}
 }

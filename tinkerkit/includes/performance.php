@@ -74,10 +74,7 @@ final class Performance {
 		if ( ! $s['cache'] ) return;
 		add_action( 'template_redirect', array( __CLASS__, 'begin_capture' ), 0 );
 		add_action( 'template_redirect', array( __CLASS__, 'mark_public' ), 999 );
-		add_action( 'pre_post_update', static function ( $id ) {
-			$post = get_post( $id );
-			if ( $post ) self::invalidate( $post );
-		} );
+		add_action( 'pre_post_update', array( __CLASS__, 'before_update' ) );
 		add_action( 'transition_post_status', array( __CLASS__, 'changed' ), 10, 3 );
 		add_action( 'before_delete_post', static function ( $id, $post ) {
 			self::changed( 'deleted', $post->post_status, $post );
