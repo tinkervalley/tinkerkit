@@ -12,7 +12,7 @@
   if (SplitText) gsap.registerPlugin(SplitText);
 
   const registry = new Map();
-  const cleanups = [];
+  const triggerUpdates = new Set();
   const mediaContexts = [];
   let mutationObserver = null;
   let scanTimer = null;
@@ -532,7 +532,6 @@
         if (!clickedInsideAnimation) timeline.reverse();
       });
     }
-    cleanups.push(...listeners);
     return listeners;
   }
 
@@ -721,45 +720,73 @@
     }, (mediaContext) => {
       const matches = mediaContext.conditions;
       if(tabs){
-        const groups=new Map();
-        for(const c of tabs){
-          if(!conditionMatches(c.condition,matches)||!c.trigger.selector)continue;
-          if(c.respectReducedMotion!==false&&matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
-          for(const root of triggerElements(c)){
-            if(!groups.has(root))groups.set(root,[]);
-            groups.get(root).push(c);
+        const watchers=new Map();
+          function syncTabs(){
+          const groups=new Map();
+          for(const c of tabs){
+            if(!conditionMatches(c.condition,matches)||!c.trigger.selector)continue;
+            if(c.respectReducedMotion!==false&&matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
+            for(const root of triggerElements(c)){
+              if(!groups.has(root))groups.set(root,[]);
+              groups.get(root).push(c);
+            }
           }
+          for(const [root,stop] of watchers)if(!groups.has(root)){stop();watchers.delete(root);}
+          for(const [root,list] of groups)if(!watchers.has(root))watchers.set(root,watchTabs(root,list,matches));
         }
-        const stops=Array.from(groups,([root,list])=>watchTabs(root,list,matches));
-        return ()=>stops.forEach(stop=>stop());
+        syncTabs();
+        triggerUpdates.add(syncTabs);
+        return ()=>{triggerUpdates.delete(syncTabs);watchers.forEach(stop=>stop());};
       }
       if (!conditionMatches(config.condition, matches)) return;
-      const triggers = triggerElements(config);
-      if (!triggers.length) { console.warn(`[TV GSAP] No trigger found for “${config.name || config.id}”.`); return; }
       const separate = Boolean(config.trigger?.separate);
       const instances = [];
-      const localCleanups = [];
-
-      if (separate) {
-        triggers.forEach((trigger) => {
-          const timeline = buildTimeline(config, trigger, null, matches);
-          instances.push(timeline);
-          if (!['load', 'scroll', 'manual'].includes(config.trigger.type)) localCleanups.push(...bindInteractive(config, trigger, timeline));
+      const bindings=new Map();
+      // Own each trigger's GSAP context independently of the breakpoint.
+      // Later batches are created outside the original matchMedia callback.
+      function create(trigger){
+        let timeline,stopLoad;
+        const context=gsap.context(()=>{
+          timeline=buildTimeline(config,trigger,null,matches);
+          if(config.trigger.type==='load')stopLoad=startLoad(timeline,config.trigger);
         });
-      } else {
-        const timeline = buildTimeline(config, triggers[0], null, matches);
-        instances.push(timeline);
-        if (!['load', 'scroll', 'manual'].includes(config.trigger.type)) triggers.forEach((trigger) => localCleanups.push(...bindInteractive(config, trigger, timeline)));
+        return {timeline,stop(){
+          stopLoad?.();
+          timeline.data.releaseFlips();
+          context.revert();
+        }};
       }
-
-      if(config.trigger.type==='load'){
-        for(const tl of instances)localCleanups.push(startLoad(tl,config.trigger));
+      let shared;
+      function remove(trigger,binding){
+        binding.listeners.forEach(stop=>stop());
+        if(separate)binding.owner.stop();
+        bindings.delete(trigger);
       }
+      function sync(changed){
+        if(changed&&!changed.has(config.trigger.selector))return;
+        const triggers=triggerElements(config);
+        const wanted=new Set(triggers);
+        const replace=shared&&!wanted.has(shared.timeline.data.trigger);
+        for(const [el,binding] of bindings)if(replace||!wanted.has(el))remove(el,binding);
+        if(replace){shared.stop();shared=null;}
+        for(const el of triggers){
+          if(bindings.has(el))continue;
+          const owner=separate?create(el):(shared??=create(el));
+          const listeners=['load','scroll','manual'].includes(config.trigger.type)?[]:bindInteractive(config,el,owner.timeline);
+          bindings.set(el,{owner,listeners});
+        }
+        instances.length=0;
+        if(shared)instances.push(shared.timeline);
+        else for(const el of triggers)instances.push(bindings.get(el).owner.timeline);
+      }
+      mediaContext.ignore(()=>sync());
+      triggerUpdates.add(sync);
       registry.set(String(config.id), instances);
       if (config.name) registry.set(config.name, instances);
       return () => {
-        instances.forEach(instance => instance.data.releaseFlips());
-        localCleanups.forEach((cleanup) => cleanup());
+        triggerUpdates.delete(sync);
+        for(const [el,binding] of bindings)remove(el,binding);
+        shared?.stop();
         registry.delete(String(config.id));
         if (config.name) registry.delete(config.name);
       };
@@ -1107,32 +1134,35 @@
     for (const config of configs) {
       const selector = config?.trigger?.selector;
       if (!selector || isPhase(config) || config.enabled === false || config.sliderCard || config.stickyHeader || known.has(selector)) continue;
-      known.set(selector, new WeakSet(safeQuery(document, selector)));
+      known.set(selector, new Set(safeQuery(document, selector)));
     }
     if (!known.size) return;
     function hasNewTrigger(node) {
-      if (!(node instanceof Element) || !node.isConnected) return false;
+      if (!(node instanceof Element)) return false;
       for (const [selector, seen] of known) {
         try {
-          if (node.matches(selector) && !seen.has(node)) return true;
-          for (const child of node.querySelectorAll(selector)) {
-            if (!seen.has(child)) return true;
-          }
+          if (node.matches(selector) && node.isConnected!==seen.has(node)) return true;
+          for (const child of node.querySelectorAll(selector)) if(child.isConnected!==seen.has(child))return true;
         } catch (_) { /* Ignore invalid selectors as in safeQuery. */ }
       }
       return false;
     }
     mutationObserver = new MutationObserver((records) => {
-      if (rebuilding || !records.some(record => Array.from(record.addedNodes).some(hasNewTrigger))) return;
+      if (rebuilding || !records.some(record => [...record.addedNodes,...record.removedNodes].some(hasNewTrigger))) return;
       window.clearTimeout(scanTimer);
       // A temporary measurement clone may already have disappeared.
       scanTimer = window.setTimeout(() => {
+        const changed=new Set();
         for (const [selector, seen] of known) {
-          if (safeQuery(document, selector).some(node => !seen.has(node))) {
-            window.TVGSAP.scan();
-            return;
-          }
+          const nodes=safeQuery(document,selector);
+          if(nodes.length===seen.size&&nodes.every(node=>seen.has(node)))continue;
+          known.set(selector,new Set(nodes));
+          changed.add(selector);
         }
+        if(!changed.size)return;
+        for(const update of triggerUpdates)update(changed);
+        ScrollTrigger?.refresh();
+        document.dispatchEvent(new CustomEvent('tv-gsap:rescanned'));
       }, 120);
     });
     mutationObserver.observe(document.body, {childList: true, subtree: true});
@@ -1188,7 +1218,6 @@
       mutationObserver = null;
       window.clearTimeout(scanTimer);
       mediaContexts.splice(0).reverse().forEach((media) => media.revert());
-      cleanups.splice(0).forEach((cleanup) => cleanup());
       new Set(registry.values()).forEach((timelines) => timelines.forEach((timeline) => {
         (timeline.data?.splits || []).forEach((split) => split.revert());
         timeline.revert ? timeline.revert() : timeline.kill();
