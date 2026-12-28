@@ -15,8 +15,14 @@ const assert = require('node:assert/strict');
         steps:[{method:'to',targets:[{scope:'trigger',selector:'&'}],toVars:{opacity:.5,duration:.05}}]
       });
       window.TVGSAP_CONFIG = [config('hero','load','main'),config('cards','click','.item')];
+      const guarded=config('guarded','scroll','.batch');
+      guarded.preventFouc=true;
+      guarded.steps[0].method='from';
+      guarded.steps[0].toVars={opacity:0,y:24,duration:.5};
+      window.TVGSAP_CONFIG.push(guarded,config('ordinary','click','.batch'));
     });
     await page.addScriptTag({path:'tinkerkit/vendor/gsap/gsap.min.js'});
+    await page.addScriptTag({path:'tinkerkit/vendor/gsap/ScrollTrigger.min.js'});
     await page.addScriptTag({path:'tinkerkit/assets/runtime.js'});
     await page.evaluate(() => {
       window.hero = TVGSAP.get('hero');
@@ -53,6 +59,24 @@ const assert = require('node:assert/strict');
       firstCard.data.trigger.click();
       return plays;
     }),0);
-    console.log('Trigger movement and Load More passed');
+    const firstPaint=await page.evaluate(async()=>{
+      document.body.insertAdjacentHTML('beforeend','<div style="height:200vh"></div><div class="batch">Next</div>');
+      await new Promise(requestAnimationFrame);
+      window.firstBatch=TVGSAP.get('guarded');
+      return [getComputedStyle(document.querySelector('.batch')).opacity,!!firstBatch,!!TVGSAP.get('ordinary')];
+    });
+    assert.deepEqual(firstPaint,['0',true,false]);
+    await page.waitForFunction(()=>!!TVGSAP.get('ordinary'));
+    assert.equal(await page.evaluate(()=>firstBatch===TVGSAP.get('guarded')&&hero===TVGSAP.get('hero')),true);
+    await page.evaluate(async()=>{
+      const transient=document.createElement('div');
+      transient.className='batch';
+      document.body.append(transient);
+      await new Promise(requestAnimationFrame);
+      transient.remove();
+    });
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(()=>TVGSAP.getAll('guarded').length),1);
+    console.log('Trigger movement, Load More and first-paint protection passed');
   } finally { await browser.close(); }
 })();

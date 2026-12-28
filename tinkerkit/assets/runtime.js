@@ -780,6 +780,10 @@
         else for(const el of triggers)instances.push(bindings.get(el).owner.timeline);
       }
       mediaContext.ignore(()=>sync());
+      const guarded=config.trigger.type==='load'
+        ? (config.flashMode ? config.flashMode!=='none' : config.preventFouc)
+        : config.preventFouc;
+      if(guarded)sync.guardSelector=config.trigger.selector;
       triggerUpdates.add(sync);
       registry.set(String(config.id), instances);
       if (config.name) registry.set(config.name, instances);
@@ -1147,8 +1151,30 @@
       }
       return false;
     }
-    mutationObserver = new MutationObserver((records) => {
+    let queued=false;
+    const early=new Set();
+    const observer = new MutationObserver((records) => {
       if (rebuilding || !records.some(record => [...record.addedNodes,...record.removedNodes].some(hasNewTrigger))) return;
+      // Install From states before the browser paints this batch. Keep the
+      // settled scan for unguarded bindings, removals and ScrollTrigger refresh.
+      if(!queued&&records.some(record=>record.addedNodes.length)){
+        queued=true;
+        queueMicrotask(()=>{
+          queued=false;
+          if(rebuilding||mutationObserver!==observer)return;
+          const added=new Set();
+          for(const update of triggerUpdates){
+            const selector=update.guardSelector;
+            const seen=known.get(selector);
+            if(!seen)continue;
+            if(!added.has(selector)&&safeQuery(document,selector).some(el=>!seen.has(el)))added.add(selector);
+            if(added.has(selector)){
+              early.add(update);
+              update(added);
+            }
+          }
+        });
+      }
       window.clearTimeout(scanTimer);
       // A temporary measurement clone may already have disappeared.
       scanTimer = window.setTimeout(() => {
@@ -1159,13 +1185,18 @@
           known.set(selector,new Set(nodes));
           changed.add(selector);
         }
+        // A transient trigger can disappear before the settled scan, leaving
+        // the original node set unchanged but an early binding to dispose.
+        for(const update of early)if(triggerUpdates.has(update)&&!changed.has(update.guardSelector))update();
+        early.clear();
         if(!changed.size)return;
         for(const update of triggerUpdates)update(changed);
         ScrollTrigger?.refresh();
         document.dispatchEvent(new CustomEvent('tv-gsap:rescanned'));
       }, 120);
     });
-    mutationObserver.observe(document.body, {childList: true, subtree: true});
+    mutationObserver=observer;
+    observer.observe(document.body, {childList: true, subtree: true});
   }
 
   window.TVGSAP = {
