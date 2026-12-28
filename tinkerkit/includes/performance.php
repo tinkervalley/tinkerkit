@@ -31,6 +31,15 @@ final class Performance {
 		return $out;
 	}
 
+	// A private data source can drive a public page without having a public URL itself.
+	private static function trigger_types() {
+		$out = array();
+		foreach ( get_post_types( array(), 'objects' ) as $type )
+			$out[$type->name] = $type->labels->name . ' (' . $type->name . ')';
+		natcasesort( $out );
+		return $out;
+	}
+
 	public static function init() {
 		$s = self::config();
 		if ( $s['cron'] && ! defined( 'DISABLE_WP_CRON' ) ) define( 'DISABLE_WP_CRON', true );
@@ -77,6 +86,9 @@ final class Performance {
 		add_action( 'pre_post_update', array( __CLASS__, 'before_update' ) );
 		add_action( 'transition_post_status', array( __CLASS__, 'changed' ), 10, 3 );
 		add_action( 'before_delete_post', static function ( $id, $post ) {
+			self::changed( 'deleted', $post->post_status, $post );
+		}, 10, 2 );
+		add_action( 'delete_attachment', static function ( $id, $post ) {
 			self::changed( 'deleted', $post->post_status, $post );
 		}, 10, 2 );
 		foreach ( array( 'update_option_' . LIBRARY, 'wp_update_nav_menu', 'switch_theme' ) as $hook )
@@ -170,11 +182,16 @@ final class Performance {
 			$s['refresh'] = empty( $p['refresh'] ) ? 0 : max( 5, absint( $p['refresh'] ) );
 			$s['rules'] = array();
 			$types = self::types();
+			$sources = self::trigger_types();
 			foreach ( (array) ( $p['rules'] ?? array() ) as $row ) {
-				$r = array_map( 'sanitize_key', array_intersect_key( $row, array_flip( array( 'event','source','action','type' ) ) ) );
+				$r = array_map( 'sanitize_key', array_intersect_key( $row, array_flip( array( 'event','action','type' ) ) ) );
+				$r['source'] = array_values( array_unique( array_filter( (array) ( $row['source'] ?? array() ), 'is_string' ) ) );
+				if ( ! in_array( $r['event'], array( 'interval','daily','weekly' ), true ) &&
+					( ! $r['source'] || array_diff( $r['source'], array_keys( $sources ) ) ) )
+					throw new \RuntimeException( 'Choose one or more registered source post types for each change rule.' );
 				if ( ! in_array( $r['event'], array( 'interval','daily','weekly','change','add','update','delete' ), true ) ||
 					! in_array( $r['action'], array( 'changed','page','type','archive','all','missing' ), true ) ||
-					! isset( $types[$r['source']], $types[$r['type']] ) ) throw new \RuntimeException( 'Check the rule selections.' );
+					! isset( $types[$r['type']] ) ) throw new \RuntimeException( 'Check the rule selections.' );
 				$r['minutes'] = max( 5, absint( $row['minutes'] ?? 0 ) );
 				$r['page'] = absint( $row['page'] ?? 0 );
 				$r['day'] = min( 6, absint( $row['day'] ?? 1 ) );

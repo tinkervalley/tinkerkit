@@ -35,6 +35,9 @@
 .tk-config .widefat{border:1px solid var(--tk-line);border-radius:7px;box-shadow:none;overflow:hidden}
 .tk-config .widefat th{background:#edf2f3;font-weight:600}
 .tk-config .widefat :is(td,th){padding:12px;vertical-align:middle}
+.tk-config [data-source] summary{cursor:pointer;max-width:280px;overflow-wrap:anywhere}
+.tk-config [data-source] div{max-height:220px;overflow:auto;margin-top:8px;padding:6px;border:1px solid var(--tk-line);border-radius:6px}
+.tk-config [data-source] label{display:block;padding:5px;cursor:pointer;overflow-wrap:anywhere}
 .tk-history{overflow:auto}
 .tk-history td{overflow-wrap:anywhere;min-width:100px}
 .tk-roles>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px;margin-top:10px}

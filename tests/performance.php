@@ -167,6 +167,30 @@ foreach ( array( 'publish', 'private', 'deleted' ) as $status ) {
 	}
 }
 rmdir( dirname( $article_file ) );
+// Non-public sources refresh only their public dependency, once per pending URL.
+$test_types[] = (object) array( 'name'=>'antaris_class', 'labels'=>(object) array( 'name'=>'Classes' ) );
+$test_types[] = (object) array( 'name'=>'antaris_session', 'labels'=>(object) array( 'name'=>'Sessions' ) );
+$options['rules'] = array( array( 'event'=>'change', 'source'=>array( 'antaris_class','antaris_session' ), 'action'=>'page', 'page'=>99 ) );
+ob_start();
+P::render( 'cache' );
+$markup = ob_get_clean();
+test_tk( false !== strpos( $markup, 'rules[0][source][]' ) && false !== strpos( $markup, 'Classes (antaris_class)' ) );
+test_tk( false === strpos( $markup, '<option value="antaris_class"' ) );
+$article->post_type = 'unrelated';
+P::changed( 'publish', 'publish', $article );
+test_tk( ! P::status( 'cache' )['pending'] );
+foreach ( array( 'antaris_class'=>'publish', 'antaris_session'=>'private' ) as $source=>$status ) {
+	$article->post_type = $source;
+	P::changed( $status, $status, $article );
+	P::changed( $status, $status, $article );
+	test_tk( array_keys( get_option( 'tvkit_cache_state' )['pending'] ) === array( home_url( '/' ) ) );
+	P::cache_batch();
+}
+$options['rules'][0]['source'] = 'antaris_session';
+P::changed( 'deleted', 'private', $article );
+test_tk( 1 === P::status( 'cache' )['pending'] );
+P::cache_batch();
+unset( $options['rules'] );
 unset( $test_types, $article, $body );
 wp_mkdir_p( WP_CONTENT_DIR . '/uploads/2026' );
 file_put_contents( WP_CONTENT_DIR . '/uploads/2026/photo.jpg.avif', 'avif' );
@@ -225,11 +249,15 @@ function wp_nonce_field() {}
 function submit_button() {}
 function checked() { return ''; }
 function selected() { return ''; }
-function get_post_types() { return $GLOBALS['test_types'] ?? array(); }
+function get_post_types( $args = array() ) {
+	$types = $GLOBALS['test_types'] ?? array();
+	return empty( $args['public'] ) ? $types : array_slice( $types, 0, 1 );
+}
 function is_post_type_viewable() { return true; }
 function is_post_type_hierarchical() { return false; }
 function get_post( $id ) { return $GLOBALS['article'] ?? null; }
-function get_permalink( $post ) { return $post->url; }
+function get_post_status( $id ) { return 99 === $id ? 'publish' : 'draft'; }
+function get_permalink( $post ) { return 99 === $post ? home_url( '/' ) : $post->url; }
 function get_pages() { return array(); }
 function wp_image_editor_supports() { return ! empty( $GLOBALS['codec'] ); }
 function get_attached_file( $id ) { return WP_CONTENT_DIR . '/uploads/2026/photo.jpg'; }

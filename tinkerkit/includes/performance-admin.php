@@ -102,18 +102,21 @@ if ( 'cron' === $tab ) :
 	</tbody></table></details>
 	<h3>Additional preload rules</h3>
 	<p>Publishing or updating a public post or page automatically queues a preload. The existing copy stays live until a successful refresh. Old URLs are cleared when content moves or stops being public.</p>
-	<p>Add rules for related pages and archives. Combine rows for multiple actions.</p>
+	<p>Select one or more source types. A change to any selected type refreshes the target. Non-public types can trigger a refresh without being cached themselves.</p>
 	<?php
 	$types = self::types();
+	$sources = self::trigger_types();
 	$pages = array( 0=>'Select page' );
 	foreach ( get_pages() as $page ) $pages[$page->ID] = $page->post_title . ' (#' . $page->ID . ')';
-	$rule = static function ( $i, $r ) use ( $select, $types, $pages ) {
+	$rule = static function ( $i, $r ) use ( $select, $types, $sources, $pages ) {
 		$n = "rules[$i]";
 		echo '<tr><td>';
 		$select( $n.'[event]', array( 'change'=>'Any change','add'=>'Published','update'=>'Updated','delete'=>'Deleted / unpublished','interval'=>'Interval','daily'=>'Daily','weekly'=>'Weekly' ), $r['event'] ?? 'change', 'Trigger' );
-		echo '</td><td><span data-source>';
-		$select( $n.'[source]', $types, $r['source'] ?? 'post', 'Trigger post type' );
-		echo '</span><label data-minutes><input class="small-text" type="number" min="5" name="'.$n.'[minutes]" value="'.(int) ( $r['minutes'] ?? 60 ).'"> min</label>';
+		$chosen = (array) ( $r['source'] ?? 'post' );
+		echo '</td><td><details data-source><summary>Source post types</summary><div>';
+		foreach ( $sources as $slug=>$label )
+			echo '<label><input type="checkbox" name="'.esc_attr( $n.'[source][]' ).'" value="'.esc_attr( $slug ).'" '.checked( in_array( $slug, $chosen, true ), true, false ).'> '.esc_html( $label ).'</label>';
+		echo '</div></details><label data-minutes><input class="small-text" type="number" min="5" name="'.$n.'[minutes]" value="'.(int) ( $r['minutes'] ?? 60 ).'"> min</label>';
 		echo '<label data-clock><input type="time" name="'.$n.'[time]" value="'.esc_attr( $r['time'] ?? '02:00' ).'"></label> ';
 		echo '<span data-day>';
 		$select( $n.'[day]', array( 'Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday' ), $r['day'] ?? 1, 'Weekday' );
@@ -137,7 +140,10 @@ if ( 'cron' === $tab ) :
 		function sync(tr){
 			const event=tr.querySelector('select[name$="[event]"]'),action=tr.querySelector('select[name$="[action]"]');
 			const scheduled=['interval','daily','weekly'].includes(event.value);
-			tr.querySelector('[data-source]').hidden=scheduled;
+			const source=tr.querySelector('[data-source]');
+			source.hidden=scheduled;
+			const labels=Array.from(source.querySelectorAll('input:checked'),el=>el.parentElement.textContent.trim());
+			source.querySelector('summary').textContent=labels.join(', ')||'Select post types';
 			tr.querySelector('[data-minutes]').hidden=event.value!=='interval';
 			tr.querySelector('[data-clock]').hidden=!['daily','weekly'].includes(event.value);
 			tr.querySelector('[data-day]').hidden=event.value!=='weekly';

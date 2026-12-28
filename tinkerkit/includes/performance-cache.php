@@ -486,7 +486,15 @@ trait Performance_Cache {
 		$s = self::config();
 		$previous = self::$previous_pages[$post->ID] ?? null;
 		unset( self::$previous_pages[$post->ID] );
-		if ( ! $s['cache'] || ( 'publish' !== $new && 'publish' !== $old ) ) return;
+		if ( ! $s['cache'] ) return;
+		// Explicit dependencies also apply to private, inherited and custom statuses.
+		$event = in_array( $new, array( 'deleted', 'trash' ), true ) || ( 'publish' === $old && 'publish' !== $new )
+			? 'delete' : ( 'publish' === $new && 'publish' !== $old ? 'add' : 'update' );
+		if ( 'auto-draft' !== $new ) {
+			foreach ( $s['rules'] as $r )
+				if ( in_array( $r['event'], array( 'change', $event ), true ) && in_array( $post->post_type, (array) $r['source'], true ) ) self::target( $r );
+		}
+		if ( 'publish' !== $new && 'publish' !== $old ) return;
 		$supported = isset( self::types()[$post->post_type] );
 		if ( ! $supported && ! $previous ) return;
 		update_option( 'tvkit_epoch', wp_generate_uuid4(), false );
@@ -499,8 +507,5 @@ trait Performance_Cache {
 		if ( ! $supported ) return;
 		if ( $file && $public ) self::queue( array( 'url'=>$url ) );
 		elseif ( $file ) self::remove_page( $file, $post->post_type );
-		$event = 'publish' !== $new ? 'delete' : ( 'publish' === $old ? 'update' : 'add' );
-		foreach ( $s['rules'] as $r )
-			if ( in_array( $r['event'], array( 'change', $event ), true ) && $r['source'] === $post->post_type ) self::target( $r );
 	}
 }
