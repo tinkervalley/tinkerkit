@@ -224,6 +224,7 @@ Back: data-menu-back="products"</pre>
         ${field(path+'.scope','Scope',Object.keys(scopes))}
         <p>${esc(scopes[target.scope])}</p>
         ${field(path+'.selector','Selector')}
+        <p>Use <code>&gt;&gt;</code> to search inside a match. With Closest, <code>.day &gt;&gt; .card</code> finds the nearest <code>.day</code> first, then targets each <code>.card</code> inside it.</p>
         <details ${target.exclude?'open':''}><summary>Exclude</summary>${field(path+'.exclude','CSS selector')}</details>
         ${button('pick:'+i,'⌖ Pick from canvas')}${button('removeTarget:'+i,'Remove','danger')}
       </section>`;
@@ -671,7 +672,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='tabs'?tabsScreen():moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky','borders'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.30.5</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.31.0</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }

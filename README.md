@@ -4,6 +4,17 @@
 
 A standalone WordPress plugin for Bricks. One toolbar icon opens GSAP Visual, Menu Builder, Sticky Header, Sliders and Image Hotspots.
 
+## SEO
+
+Open **SEO → Appearance** in WordPress. Metadata and indexing are opt-in. TinkerKit pauses these features when it detects Yoast, Rank Math, All in One SEO, SEOPress or The SEO Framework. Disable other duplicate tag sources before enabling. WordPress handles singular canonicals and document titles.
+
+- **Homepage** shares fields with the static front page in **Bulk editor**. A latest-posts homepage has its own fields. Supply the complete title or leave it blank for the WordPress default. Empty descriptions omit the tag. Previews are estimates.
+- **Bulk editor** starts with Pages. Choose a post type, search and edit up to 20 rows together. Manual social images take priority over the fallback strategy.
+- **Overview** links missing or repeated descriptions and default titles to filtered rows. **Indexing** controls noindex and core sitemap inclusion. Excluding Pages includes the homepage and posts index. Noindex does not secure content or immediately remove existing search results.
+- **Analytics** operates independently. Use GA4, Google Tag Manager or Plausible's hosted script URL or legacy domain. Tracking is disabled for signed-in visitors, previews and sites discouraging indexing. Set up consent before enabling. The tvkit_allow_analytics filter controls script output at render time, not per visitor on disk-cached pages.
+
+TinkerKit queues affected pages after metadata changes and site-wide preloads after global changes if caching is enabled. Existing pages may remain cached until the worker succeeds. Clear external caches separately.
+
 ## Install on staging
 
 1. Download **tinkerkit.zip** from [Releases](https://github.com/tinkervalley/tinkerkit/releases), not GitHub's source archive. Back up your site and use Export All in your existing animation plugin.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TinkerKit
  * Description: Forms, GSAP Visual, sticky headers, hotspots, sliders and menus for Bricks, plus site-wide WordPress SMTP.
- * Version: 0.30.5
+ * Version: 0.31.0
  * Author: Tinker Valley
  * Requires PHP: 7.4
  * Requires at least: 6.2
@@ -10,12 +10,13 @@
  */
 namespace TinkerValley\Kit;
 defined( 'ABSPATH' ) || exit;
-const VERSION = '0.30.5';
+const VERSION = '0.31.0';
 const LIBRARY = 'tvkit_library_v1';
 const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/updates.php';
 require_once __DIR__ . '/includes/settings.php';
 require_once __DIR__ . '/includes/performance.php';
+require_once __DIR__ . '/includes/seo.php';
 require_once __DIR__ . '/includes/bundles.php';
 require_once __DIR__ . '/includes/flash.php';
 register_deactivation_hook( PLUGIN_FILE, array( Performance::class, 'deactivate' ) );
@@ -36,6 +37,7 @@ add_action( 'plugins_loaded', function () {
 	if ( conflicting_plugin() ) return;
 	Settings::init();
 	Performance::init();
+	SEO::init();
 	Mail::init();
 	Forms::init();
 	TV_BMH_Bricks_Integration::init();

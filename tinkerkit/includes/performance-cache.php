@@ -424,6 +424,10 @@ trait Performance_Cache {
 		self::queue( $job );
 	}
 
+	public static function preload_site() {
+		if ( self::config()['cache'] ) self::target( array( 'action'=>'all' ) );
+	}
+
 	public static function cache_batch( $limit = 5 ) {
 		if ( ! self::config()['cache'] ) return;
 		$lock = @fopen( self::dir() . '/worker.lock', 'c' );
