@@ -672,7 +672,7 @@ Back: data-menu-back="products"</pre>
           <button class="module" data-act="buttons"><b>↗</b><span>Buttons<small>Native button styles &amp; interactions</small></span>›</button>
           <details class="guide"><summary>Moving to TinkerKit</summary><p>Open GSAP Visual → Import JSON to load your old library as drafts. Select Publish on each timeline you want live, then Save. TinkerKit uses separate storage.</p></details>
           `:moduleName==='tabs'?tabsScreen():moduleName==='transitions'?transitionsScreen():['backgrounds','buttons','sticky','borders'].includes(moduleName)?effects.screen(moduleName):moduleName==='header'?headerScreen():moduleName==='hotspots'?hotspots.screen():moduleName==='sliders'?sliders.screen():'<h3>Menu Builder</h3>'+menuBuilder.render()}</section>
-        <output role="status"></output><footer>Tinker Valley <small>0.31.0</small></footer></aside>`;
+        <output role="status"></output><footer>Tinker Valley <small>0.31.1</small></footer></aside>`;
       $('.fields').scrollTop=scroll;
       return;
     }
@@ -686,7 +686,7 @@ Back: data-menu-back="products"</pre>
       <section class="fields">${item ? (step()?inspector():settings()) :
         '<div class="folder-head"><h3>Site timelines</h3>'+button('folder','+ Folder')+'</div><input id="filter" placeholder="Search timelines" value="'+esc(filter)+'"><div class="rows"></div>'}</section>
       <output role="status"></output><footer>${item?button('export','Export')+(step()?'':button('duplicate','Copy')+button('delete','Delete timeline','danger')):button('import','Import JSON')+button('export','Export all')}<input hidden type="file" accept=".json" multiple></footer></aside>
-      ${item?`<main><nav>${button('play','▶ Play','accent')}${button('reset','Reset')}<code>0.00 s</code><strong data-title>${esc(item.title)}</strong>${button('minus','−')}${button('plus','+')}${button('add','+ Animation')}${button('fold','⌄')}</nav><section class="tracks"></section></main>`:''}`;
+      ${item?`<main><nav>${button('play','▶ Play','accent')}${button('reset','Reset')}<code data-timeline-clock>0.00 s</code><strong data-title>${esc(item.title)}</strong>${button('minus','−')}${button('plus','+')}${button('add','+ Animation')}${button('fold','⌄')}</nav><section class="tracks"></section></main>`:''}`;
     $('.fields').scrollTop = scroll;
     if (item) tracks(); else list();
   }
@@ -727,7 +727,7 @@ Back: data-menu-back="products"</pre>
   }
   function clock() {
     if (!$('.needle')) return;
-    $('code').textContent = seconds.toFixed(2)+' s';
+    $('[data-timeline-clock]').textContent = seconds.toFixed(2)+' s';
     $('.needle').style.left = (180+seconds*zoom)+'px';
   }
   function prepare() {
